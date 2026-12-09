@@ -309,6 +309,25 @@
   .mpRoster .row .tm.e { border-color:#8a4038; color:#ff9a88; }
   .mpRoster .row .tm.f { border-color:#6a5a2e; color:#e6c860; }
   .mpRoster .empty { text-align:center; font-size:11.5px; color:#6d7c93; letter-spacing:2px; padding:16px; }
+  .mpId { display:flex; align-items:center; gap:10px; margin:0 0 14px; padding:10px 12px;
+          background:#0b0f16; border:1px solid #26303f; border-radius:8px; }
+  .mpId span { flex:0 0 auto; font-size:10px; letter-spacing:3px; color:#6d7c93; }
+  .mpId code { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-family:inherit;
+               font-size:15px; letter-spacing:2px; color:#e6c860; }
+  .btn.tiny { margin-top:0; padding:8px 14px; font-size:11px; letter-spacing:2px; }
+  .mpHitBtn { margin-left:auto; }
+  #mpChallenge { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:130;
+                 display:flex; align-items:center; gap:14px; width:min(680px,94vw); padding:14px 16px;
+                 background:rgba(10,14,22,.97); border:1px solid #5b9bd5; border-radius:12px;
+                 box-shadow:0 18px 50px rgba(0,0,0,.55); }
+  #mpChallenge.hidden { display:none; }
+  #mpChallenge b { display:block; font-weight:400; letter-spacing:3px; font-size:12px; color:#e7edf7; }
+  #mpChallenge span { display:block; margin-top:3px; font-size:12px; color:#9eb0c8; }
+  #mpChat { position:fixed; left:16px; bottom:78px; z-index:40; display:flex; gap:8px; width:min(420px,72vw); }
+  #mpChat.hidden { display:none; }
+  #mpChat input { flex:1; background:rgba(11,15,22,.9); border:1px solid #26303f; border-radius:7px;
+                  color:#e7edf7; font-family:inherit; font-size:13px; padding:9px 12px; outline:none; }
+  #mpChat input:focus { border-color:#3f5a80; }
   #mpFeed { position:absolute; top:70px; right:22px; display:flex; flex-direction:column; gap:5px; align-items:flex-end; }
   #mpFeed .row { padding:5px 11px; border-radius:6px; font-size:11px; letter-spacing:1.5px; color:#cfd6e4;
                  background:linear-gradient(180deg,rgba(14,18,26,.82),rgba(8,10,16,.86)); border:1px solid rgba(90,110,140,.26); }
@@ -418,9 +437,12 @@
 <div id="mpScreen" class="screen hidden picker">
   <div class="modalBox wide">
     <h2>MULTIPLAYER</h2>
-    <p class="mpStatus" style="margin-top:-8px">Asli players, ek hi server par. TDM me dono squads real, Battle Royale me 20 real players.</p>
+    <p class="mpStatus" style="margin-top:-8px">Apna ID friend ko bhejo. Search karke 1v1 bhejo, ya neeche mode chun kar Find Match dabao.</p>
     <div class="mpRow"><label>NAME</label><input id="mpName" maxlength="16" placeholder="Your name" autocomplete="off" /></div>
     <div class="mpRow"><label>SERVER</label><input id="mpServer" placeholder="ws://host:port" autocomplete="off" /></div>
+    <div class="mpId"><span>YOUR ID</span><code id="mpPid"></code><button type="button" class="btn ghost tiny" id="mpCopy">Copy</button></div>
+    <div class="mpRow"><label>FRIEND</label><input id="mpQuery" maxlength="40" placeholder="Friend ka ID ya naam" autocomplete="off" /><button type="button" class="btn tiny" id="mpSearch">Search</button></div>
+    <div id="mpHits" class="mpRoster"></div>
     <div id="mpModes" class="lobbyGrid mode"></div>
     <div id="mpStatus" class="mpStatus">Offline — server URL daalo aur FIND MATCH dabao.</div>
     <div style="text-align:center">
@@ -437,6 +459,17 @@
     <div id="mpRoster" class="mpRoster"></div>
     <div style="text-align:center"><button class="btn ghost" id="mpCancel">Cancel</button></div>
   </div>
+</div>
+
+<div id="mpChallenge" class="hidden">
+  <div><b id="mpChTitle">1v1 CHALLENGE</b><span id="mpChText"></span></div>
+  <button type="button" class="btn primary tiny" id="mpChAccept">Accept</button>
+  <button type="button" class="btn ghost tiny" id="mpChDecline">Decline</button>
+</div>
+
+<div id="mpChat" class="hidden">
+  <input id="mpChatInput" maxlength="140" placeholder="Team chat…" autocomplete="off" />
+  <button type="button" class="btn tiny" id="mpChatSend">Send</button>
 </div>
 
 <div id="howto" class="screen hidden">
@@ -477,6 +510,7 @@
   <h1>PAUSED</h1>
   <p>P dabao ya Resume par tap karo.</p>
   <button class="btn" id="pauseResume">Resume</button>
+  <button class="btn ghost" id="pauseLeave">Leave match</button>
 </div>
 
 <div id="touch" class="hidden">
@@ -1032,12 +1066,18 @@ const MP_PID = (() => {
   catch (_) { return 'p' + Math.random().toString(36).slice(2, 10); }
 })();
 let MP_NAME = (() => { try { return localStorage.getItem('blackout_name') || ''; } catch (_) { return ''; } })();
-let mpQueueMode = 'tdm';
-// A lightweight virtual mode object so the whole game can read isTDM()/isBR() online too.
+let mpQueueMode = 'duel';
+function mpIsTeam() { return !!(MP && (MP.mode === 'tdm' || MP.mode === 'duel')); }
+function mpModeLabel(mode) {
+  if (mode === 'br') return 'BATTLE ROYALE';
+  if (mode === 'duel') return '1v1 DUEL';
+  return 'TEAM DEATHMATCH';
+}
 function mpModeObj() {
-  if (MP && MP.mode === 'tdm')
-    return { id:'mp-tdm', name:'TEAM DEATHMATCH', kind:'tdm', tdm:true, pickups:false, allies:0, enemies:0, scoreTarget: MP.scoreTarget || 25 };
-  return { id:'mp-br', name:'BATTLE ROYALE', kind:'big', aiwar:true, br:true, bots:0, pickups:false, scoreTarget: 0 };
+  if (MP && MP.mode === 'br')
+    return { id:'mp-br', name:'BATTLE ROYALE', kind:'big', aiwar:true, br:true, bots:0, pickups:false, scoreTarget: 0 };
+  const duel = MP && MP.mode === 'duel';
+  return { id: duel ? 'mp-duel' : 'mp-tdm', name: duel ? '1v1 DUEL' : 'TEAM DEATHMATCH', kind:'tdm', tdm:true, pickups:false, allies:0, enemies:0, scoreTarget: (MP && MP.scoreTarget) || (duel ? 10 : 25) };
 }
 function mpNameOf(pid) { if (pid === MP_PID) return MP_NAME || 'You'; const r = MP && MP.roster.find(x => x.pid === pid); return r ? r.name : (pid || '?'); }
 function mpAliveCount() {
@@ -1381,6 +1421,8 @@ function keyAction(e) {
 }
 let mouseX = 0, mouseY = 0, mouseDown = false;
 window.addEventListener('keydown', e => {
+  const tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const a = keyAction(e);
   if (a) { keys[a] = true; e.preventDefault(); } else keys[e.code] = true;
   if (e.code === 'Escape') {
@@ -1406,7 +1448,7 @@ function clearKeys() { for (const k in keys) keys[k] = false; mouseDown = false;
 window.addEventListener('blur', clearKeys);
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearKeys(); });
 // clicks landing on UI (menu / touch controls) must never fire the gun
-const inUI = e => !!(e.target && e.target.closest && e.target.closest('.screen, .overlay, #touch'));
+const inUI = e => !!(e.target && e.target.closest && e.target.closest('.screen, .overlay, #touch, #mpChat, #mpChallenge'));
 window.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
 window.addEventListener('mousedown', e => { if (e.button === 0 && !inUI(e)) mouseDown = true; });
 window.addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; });
@@ -1494,12 +1536,13 @@ function resetGame() {
   G.camX = P.x; G.camY = P.y;
   G.running = true; G.over = false; G.paused = false;
   $('mpBadge').classList.toggle('hidden', !MP);
+  $('mpChat').classList.toggle('hidden', !MP);
   $('waveWrap').classList.toggle('hidden', !!MP);
   if (MP) {                            // ONLINE: real players only — no AI bots at all
     G.wave = 1; G.spawnRoomIdx = 0;
     mpSpawnPlayer();
     $('wave').textContent = '·';
-    pushFeed('ONLINE · ' + (MP.mode === 'tdm' ? 'TEAM DEATHMATCH' : 'BATTLE ROYALE'));
+    pushFeed('ONLINE · ' + mpModeLabel(MP.mode));
   } else if (isTDM()) {                // TEAM DEATHMATCH: two squads race to the score target
     // player starts inside the ally spawn zone, alongside the squad
     const z = teamSpawnTile('a'); const sp = freeTileNear(z.x, z.y, 5);
@@ -1861,7 +1904,7 @@ function updateWorld(dt) {
           let hitN = null;
           for (const np of nplayers) {
             if (!np.alive || np.pid === MP_PID) continue;
-            if (MP.mode === 'tdm' && np.team === MP.team) continue;   // no friendly fire
+            if (mpIsTeam() && np.team === MP.team) continue;   // no friendly fire
             if (dist(bl.x, bl.y, np.x, np.y) < 15 + 3) { hitN = np; break; }
           }
           if (hitN) { bl.life = 0; Net.send({ t: 'hit', target: hitN.pid, dmg: bl.dmg, hx: bl.x, hy: bl.y }); break; }
@@ -3099,7 +3142,7 @@ function render() {
   // remote real players (online)
   for (const np of nplayers) {
     if (!np.alive) continue;
-    const ally = MP && MP.mode === 'tdm' && np.team === MP.team;
+    const ally = MP && mpIsTeam() && np.team === MP.team;
     const pal = np.hitT > 0 ? (ally ? HUMAN_ALLY_HIT : HUMAN_BOT_HIT) : (ally ? HUMAN_ALLY : HUMAN_BOT);
     drawHumanoid(ctx, np.x, np.y, np.ang, pal, np.phase, np.moving, 0, 0);
     if (np.hp < 100) {
@@ -3344,16 +3387,29 @@ function mpDefaultServer() {
   if (location.protocol === 'file:') return 'ws://localhost:8080';
   return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
 }
+function mpSaveName() {
+  MP_NAME = ($('mpName').value || '').trim().slice(0, 16) || 'Player';
+  try { localStorage.setItem('blackout_name', MP_NAME); } catch (_) {}
+}
+function mpNote(msg, err) {
+  const st = $('mpStatus');
+  st.textContent = msg;
+  st.classList.toggle('err', !!err);
+  if (!$('mpWait').classList.contains('hidden')) $('mpWaitSub').textContent = msg;
+}
 function mpOpen() {
   $('mpName').value = MP_NAME || '';
+  $('mpPid').textContent = MP_PID;
   try { $('mpServer').value = localStorage.getItem('blackout_server') || mpDefaultServer(); } catch (_) { $('mpServer').value = mpDefaultServer(); }
   buildMpModes();
-  $('mpStatus').textContent = 'Server URL check karo, phir FIND MATCH dabao.';
-  $('mpStatus').classList.remove('err');
+  mpNote('Online ho rahe hain, taaki friend tumhe dhoond sake…');
   showScreen('mpScreen');
+  mpSaveName();
+  mpConnect(() => mpNote('Online. ID copy karo, friend search karo, ya Find Match dabao.'));
 }
 function buildMpModes() {
   const modes = [
+    { id:'duel', name:'1v1 DUEL', sub:'TEST MATCH', desc:'Sirf 2 real players. Dono aate hi match shuru. Respawn on. Pehle 10 kills wali side jeeti.' },
     { id:'tdm', name:'TEAM DEATHMATCH', sub:'SQUAD vs SQUAD', desc:'Dono teams me sirf real players. Pehli squad score target tak pahunchi to jeet.' },
     { id:'br',  name:'BATTLE ROYALE',   sub:'LAST ONE STANDING', desc:'Ek bade maidan par 20 tak real players. Koi respawn nahi — aakhri zinda banda jeeta.' },
   ];
@@ -3367,22 +3423,36 @@ function buildMpModes() {
   });
 }
 function mpConnect(onReady) {
-  if (Net.ws && Net.ws.readyState === 1) { onReady(); return; }
+  if (onReady) (Net.pending = Net.pending || []).push(onReady);
+  if (Net.ws && Net.ws.readyState === 1) {
+    const q = Net.pending.splice(0);
+    q.forEach(fn => fn());
+    return;
+  }
+  if (Net.ws && Net.ws.readyState === 0) return;
   const url = ($('mpServer').value || '').trim() || mpDefaultServer();
   try { localStorage.setItem('blackout_server', url); } catch (_) {}
   Net.ready = false;
   try { Net.ws = new WebSocket(url); }
-  catch (e) { $('mpStatus').textContent = 'Server URL galat hai: ' + url; $('mpStatus').classList.add('err'); return; }
-  $('mpStatus').textContent = 'Connecting to ' + url + ' …';
-  $('mpStatus').classList.remove('err');
-  Net.ws.onopen = () => { Net.send({ t: 'hello', pid: MP_PID, name: MP_NAME }); onReady(); };
-  Net.ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (_) { return; } mpOnMessage(m); };
-  Net.ws.onerror = () => { $('mpStatus').textContent = 'Server se connect nahi ho paya. URL/port check karo.'; $('mpStatus').classList.add('err'); };
-  Net.ws.onclose = () => {
+  catch (e) { mpNote('Server URL galat hai: ' + url, true); Net.pending = []; return; }
+  const ws = Net.ws;
+  mpNote('Connecting to ' + url + ' …');
+  ws.onopen = () => {
+    if (Net.ws !== ws) return;
+    Net.send({ t: 'hello', pid: MP_PID, name: MP_NAME });
+    const q = (Net.pending || []).splice(0);
+    q.forEach(fn => fn());
+  };
+  ws.onmessage = ev => { if (Net.ws !== ws) return; let m; try { m = JSON.parse(ev.data); } catch (_) { return; } mpOnMessage(m); };
+  ws.onerror = () => { if (Net.ws === ws) mpNote('Server se connect nahi ho paya. URL/port check karo.', true); };
+  ws.onclose = () => {
+    if (Net.ws !== ws) return;
     Net.ready = false;
-    if (MP) {   // mid-match disconnect
+    Net.pending = [];
+    if (MP) {
       MP = null; nplayers = [];
       G.running = false; G.over = true;
+      $('mpChat').classList.add('hidden');
       $('overTitle').textContent = 'DISCONNECTED'; $('overTitle').style.color = '#c04a3a';
       $('overText').textContent = 'Server se connection toot gaya.';
       showScreen('overScreen');
@@ -3390,13 +3460,89 @@ function mpConnect(onReady) {
   };
 }
 function mpFind() {
-  MP_NAME = ($('mpName').value || '').trim().slice(0, 16) || 'Player';
-  try { localStorage.setItem('blackout_name', MP_NAME); } catch (_) {}
-  mpConnect(() => { Net.send({ t: 'queue', mode: mpQueueMode }); });
-  $('mpWaitTitle').textContent = mpQueueMode === 'tdm' ? 'TEAM DEATHMATCH' : 'BATTLE ROYALE';
+  mpSaveName();
+  mpConnect(() => {
+    Net.send({ t: 'hello', pid: MP_PID, name: MP_NAME });
+    Net.send({ t: 'queue', mode: mpQueueMode });
+  });
+  $('mpWaitTitle').textContent = mpModeLabel(mpQueueMode);
   $('mpWaitSub').textContent = 'Players dhoond rahe hain…';
   $('mpRoster').innerHTML = '<div class="empty">Waiting for players…</div>';
   showScreen('mpWait');
+}
+function mpSearch() {
+  mpSaveName();
+  const q = ($('mpQuery').value || '').trim();
+  if (!q) { mpNote('Friend ka ID ya naam likho.', true); return; }
+  mpConnect(() => {
+    Net.send({ t: 'hello', pid: MP_PID, name: MP_NAME });
+    Net.send({ t: 'search', q });
+    mpNote('Dhoond rahe hain…');
+  });
+}
+function mpChallenge(pid) {
+  mpSaveName();
+  mpConnect(() => {
+    Net.send({ t: 'hello', pid: MP_PID, name: MP_NAME });
+    Net.send({ t: 'challenge', to: pid, mode: 'duel' });
+  });
+}
+function mpShowHits(hits) {
+  const box = $('mpHits');
+  box.innerHTML = '';
+  const list = (hits || []).filter(h => h.pid !== MP_PID);
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">Koi player nahi mila. Friend ka Multiplayer screen khula hona chahiye.</div>';
+    mpNote('Koi player nahi mila. Dono ek hi server par online hon.', true);
+    return;
+  }
+  mpNote('Player mil gaya. 1v1 dabao.');
+  list.forEach(h => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const dot = document.createElement('span'); dot.className = 'dot';
+    if (!h.online) { dot.style.background = '#6d7c93'; dot.style.boxShadow = 'none'; }
+    const nm = document.createElement('span'); nm.className = 'nm';
+    nm.textContent = (h.name || 'Player') + '  ·  ' + h.pid;
+    row.appendChild(dot); row.appendChild(nm);
+    if (h.online) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn primary tiny mpHitBtn'; b.textContent = '1v1';
+      b.onclick = () => mpChallenge(h.pid);
+      row.appendChild(b);
+    } else {
+      const off = document.createElement('span'); off.className = 'tm'; off.textContent = 'OFFLINE';
+      row.appendChild(off);
+    }
+    box.appendChild(row);
+  });
+}
+function mpShowChallenge(m) {
+  const label = m.mode === 'br' ? 'Battle Royale' : (m.mode === 'tdm' ? 'Team Deathmatch' : '1v1');
+  $('mpChTitle').textContent = label.toUpperCase() + ' CHALLENGE';
+  $('mpChText').textContent = (m.fromName || 'Player') + ' (' + (m.from || '') + ') ne tumhe ' + label + ' ke liye challenge kiya.';
+  $('mpChallenge').classList.remove('hidden');
+}
+function mpAccept() {
+  $('mpChallenge').classList.add('hidden');
+  mpConnect(() => Net.send({ t: 'accept' }));
+}
+function mpDecline() {
+  $('mpChallenge').classList.add('hidden');
+  Net.send({ t: 'decline' });
+}
+function mpCopyId() {
+  const id = MP_PID;
+  const done = () => mpNote('ID copy ho gayi: ' + id);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(id).then(done).catch(() => mpNote('ID: ' + id));
+  else mpNote('ID: ' + id);
+}
+function mpSendChat() {
+  const input = $('mpChatInput');
+  const msg = (input.value || '').trim().slice(0, 140);
+  if (!msg || !MP) return;
+  Net.send({ t: 'chat', msg });
+  input.value = '';
 }
 function mpCancel() { Net.send({ t: 'cancel' }); showScreen('mpScreen'); }
 function mpLeave() {
@@ -3404,6 +3550,8 @@ function mpLeave() {
   if (Net.ws) { try { Net.ws.close(); } catch (_) {} Net.ws = null; }
   Net.ready = false; MP = null; nplayers = [];
   $('mpFeed').innerHTML = '';
+  $('mpChat').classList.add('hidden');
+  $('mpChallenge').classList.add('hidden');
 }
 function mpShowWait(m) {
   $('mpWaitSub').textContent = m.count + ' / ' + m.need + ' players connected  ·  ' + (m.count < m.min ? (m.min - m.count) + ' more needed' : 'starting soon…');
@@ -3431,11 +3579,14 @@ function mpOnMessage(m) {
     case 'respawn': if (MP) { mpSpawnPlayer(); updateHUD(); pushFeed('RESPAWNED'); } break;
     case 'roster': if (MP) { MP.roster = (MP.roster || []).map(r => m.players.find(p => p.pid === r.pid) || r); } break;
     case 'chat': pushFeed((m.name || 'Player') + ': ' + m.msg); break;
-    case 'notice': $('mpStatus').textContent = m.msg; break;
+    case 'notice': mpNote(m.msg); break;
+    case 'searchResult': mpShowHits(m.hits); break;
+    case 'challenged': mpShowChallenge(m); break;
     case 'matchEnd': mpEnd(m); break;
   }
 }
 function mpStart(m) {
+  $('mpChallenge').classList.add('hidden');
   MP = { mode: m.mode, team: m.team, mapId: m.mapId, seed: m.seed, spawnIndex: m.spawnIndex,
          roster: m.roster, room: m.room, scoreTarget: m.scoreTarget, target: m.roster.length };
   const mi = MAPS.findIndex(x => x.id === m.mapId);
@@ -3500,16 +3651,17 @@ function mpEnd(m) {
   if (!MP) { return; }
   G.running = false; G.over = true;
   const win = (m.winnerPid === MP_PID) || (m.winnerTeam && m.winnerTeam === MP.team);
-  if (MP.mode === 'tdm') {
+  if (mpIsTeam()) {
     G.teamScore = m.score ? (m.score[MP.team] || 0) : G.teamScore;
     G.foeScore = m.score ? (m.score[MP.team === 'a' ? 'e' : 'a'] || 0) : G.foeScore;
     $('overTitle').textContent = win ? 'VICTORY' : 'DEFEAT';
-    $('overText').textContent = 'ONLINE · Team ' + G.teamScore + ' — ' + G.foeScore + ' Enemy  ·  ' + G.kills + ' kills';
+    $('overText').textContent = mpModeLabel(MP.mode) + ' · ' + G.teamScore + ' — ' + G.foeScore + '  ·  ' + G.kills + ' kills';
   } else {
     $('overTitle').textContent = win ? 'VICTORY ROYALE' : 'MATCH OVER';
     $('overText').textContent = (win ? '#1  ·  ' : '') + G.kills + ' kills  ·  online free-for-all';
   }
   $('overTitle').style.color = win ? '#e6c860' : '#c04a3a';
+  $('mpChat').classList.add('hidden');
   MP = null; nplayers = []; $('mpBadge').classList.add('hidden');
   showScreen('overScreen');
 }
@@ -3530,7 +3682,15 @@ $('mpBtn').onclick       = mpOpen;
 $('mpClose').onclick     = () => showScreen('lobby');
 $('mpFind').onclick      = mpFind;
 $('mpCancel').onclick    = mpCancel;
+$('mpSearch').onclick    = mpSearch;
+$('mpCopy').onclick      = mpCopyId;
+$('mpChAccept').onclick  = mpAccept;
+$('mpChDecline').onclick = mpDecline;
+$('mpChatSend').onclick  = mpSendChat;
+$('mpQuery').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mpSearch(); } });
+$('mpChatInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mpSendChat(); } });
 $('pauseResume').onclick = () => { if (G.paused) togglePause(); };
+$('pauseLeave').onclick  = () => { G.paused = false; $('pauseScreen').classList.add('hidden'); if (MP || Net.ws) mpLeave(); showLobby(); };
 // selection windows: main-menu tiles open a dedicated picker, Back returns to the lobby
 $('modeBtn').onclick     = () => { buildModeCards(); showScreen('modeSel'); };
 $('mapBtn').onclick      = () => { buildMapCards(); showScreen('mapSel'); };
