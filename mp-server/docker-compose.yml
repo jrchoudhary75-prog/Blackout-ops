@@ -1,0 +1,12 @@
+services:
+  blackout:
+    build:
+      context: ..
+      dockerfile: mp-server/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      # Zyada players par snapshot rate badhana ho to: MP_SNAP_MS=33 (30Hz)
+      - MP_SNAP_MS=50
+    restart: unless-stopped

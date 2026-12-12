@@ -31,7 +31,7 @@ const BR_FILL_MS  = num(process.env.MP_BR_FILL_MS, 18000);
 const TDM_SCORE   = 25;
 const DUEL_SCORE  = 10;      // short target so a 1v1 test match ends quickly
 const RESPAWN_MS  = 3000;
-const SNAP_MS     = 50;
+const SNAP_MS     = num(process.env.MP_SNAP_MS, 50);   // 20Hz snapshots; client 30Hz state bhejta hai
 const REJOIN_MS   = 20000;
 const HIT_SLACK   = 180;     // hit marker must land near the victim's last position
 const HIT_REACH   = 9000;    // snipers cover a full battle-royale map
@@ -65,10 +65,55 @@ const queues = { tdm: [], br: [], duel: [] };
 const queueTimer = { tdm: null, br: null, duel: null };
 const rooms = new Map();
 const directory = new Map();   // pid -> { name, online, ws, client }
+// ---- Friends system (in-memory; server restart par reset) ----
+const friendsOf = new Map();      // pid -> Set<friendPid>
+const friendReqs = new Map();     // pid -> Map<fromPid, {fromName, at}>  (pending incoming)
+const REQUEST_TTL_MS = 7 * 24 * 3600 * 1000;
+function friendsSet(pid) { if (!friendsOf.has(pid)) friendsOf.set(pid, new Set()); return friendsOf.get(pid); }
+function reqMap(pid) { if (!friendReqs.has(pid)) friendReqs.set(pid, new Map()); return friendReqs.get(pid); }
+function pruneRequests(pid) {
+  const m = friendReqs.get(pid); if (!m) return;
+  const t = now();
+  for (const [k, v] of m) if (t - v.at > REQUEST_TTL_MS) m.delete(k);
+}
+function friendState(pid) {
+  const info = directory.get(pid);
+  return { pid, name: info ? info.name : null, online: !!(info && info.online),
+           inMatch: !!(info && info.client && info.client.room && !info.client.room.over) };
+}
+function sendFriends(client) {
+  if (!client.pid) return;
+  pruneRequests(client.pid);
+  const friends = [...friendsSet(client.pid)].map(friendState);
+  const incoming = [...reqMap(client.pid).entries()].map(([pid, v]) => ({ pid, name: v.fromName, at: v.at }));
+  send(client.ws, { t: 'friends', friends, incoming });
+}
+function notifyFriends(pid, obj) {   // ek player ka presence change uske sab friends ko
+  const set = friendsOf.get(pid); if (!set) return;
+  const st = friendState(pid);
+  for (const f of set) {
+    const fi = directory.get(f);
+    if (fi && fi.online && fi.client) send(fi.client.ws, { t: 'friendPresence', pid, name: st.name, online: st.online, inMatch: st.inMatch });
+  }
+  if (obj) { const self = directory.get(pid); if (self && self.online && self.client) send(self.client.ws, obj); }
+}
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const now = () => Date.now();
 const send = (ws, obj) => { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(obj)); } catch (_) {} } };
+// Broadcast ek hi string sabko (pehle har client ke liye alag stringify hota tha).
+// Slow client par purane snapshots queue nahi hote — naya packet bufferedBytes
+// zyada hone par skip, taaki lag dheere-dheere badhta na jaye.
+const BACKLOG_MAX = 64 * 1024;
+function broadcast(room, obj, live) {
+  const s = JSON.stringify(obj);
+  for (const rc of room.clients) {
+    const ws = rc.c && rc.c.ws;
+    if (!ws || ws.readyState !== 1) continue;
+    if (live && ws.bufferedAmount > BACKLOG_MAX) continue;
+    try { ws.send(s); } catch (_) {}
+  }
+}
 
 function parseMode(mode) {
   if (mode === 'br') return 'br';
@@ -135,6 +180,8 @@ function sendMatchStart(rc, room, rejoin) {
   send(rc.c.ws, msg);
 }
 
+function presenceChanged(client) { if (client.pid) notifyFriends(client.pid); }
+
 function startMatchWith(taken, mode) {
   if (!taken.length) return;
   const roomId = uid();
@@ -153,6 +200,7 @@ function startMatchWith(taken, mode) {
   });
   rooms.set(roomId, room);
   for (const rc of room.clients) sendMatchStart(rc, room, false);
+  for (const c of taken) presenceChanged(c);
   room.timer = setInterval(() => broadcastSnapshot(room), SNAP_MS);
   console.log(`[room ${roomId}] ${mode.toUpperCase()} started — ${taken.length} player(s), map ${mapId}`);
 }
@@ -168,15 +216,26 @@ function startMatch(mode) {
 
 function broadcastSnapshot(room) {
   if (room.over) return;
-  const players = room.clients.map(rc => {
-    const s = rc.state || { x: 0, y: 0, a: 0, w: 0 };
-    return {
-      pid: rc.pid, team: rc.team, x: s.x, y: s.y, a: s.a,
-      hp: rc.hp == null ? 100 : rc.hp, al: !!rc.alive && !rc.hold, w: s.w || 0,
-    };
-  });
-  const msg = { t: 'snap', players, score: room.score };
-  for (const rc of room.clients) if (rc.c) send(rc.c.ws, msg);
+  const players = [];
+  for (const rc of room.clients) {
+    const s = rc.state, pv = rc._prev;
+    const hp = rc.hp == null ? 100 : rc.hp, al = !!rc.alive && !rc.hold, w = s ? s.w || 0 : 0;
+    // Epsilon: jo player hil nahi raha aur hp/alive/team nahi badla, use dobara
+    // nahi bhejna — BR 20 players me ~90% bandwidth yahin bachta hai.
+    if (pv && s && pv.al === al && pv.hp === hp && pv.w === w && pv.team === rc.team
+        && Math.abs(s.x - pv.x) < 0.5 && Math.abs(s.y - pv.y) < 0.5 && Math.abs(s.a - pv.a) < 0.01) continue;
+    if (!s) { if (pv && pv.al === al && pv.hp === hp) continue; }
+    rc._prev = { x: s ? s.x : 0, y: s ? s.y : 0, a: s ? s.a : 0, w, hp, al, team: rc.team };
+    players.push({
+      pid: rc.pid, team: rc.team, x: s ? s.x : 0, y: s ? s.y : 0, a: s ? s.a : 0,
+      hp, al, w,
+    });
+  }
+  // Koi change nahi (score bhi same) → packet hi nahi bhejna.
+  const key = room.score.a + ':' + room.score.e;
+  if (!players.length && room._scoreKey === key) return;
+  room._scoreKey = key;
+  broadcast(room, { t: 'snap', players, score: room.score }, true);
 }
 
 function roomOf(client) { return client.room && !client.room.over ? client.room : null; }
@@ -193,7 +252,8 @@ function onState(rc, m) {
 
 function onShot(room, rc, m) {
   const msg = { t: 'shot', pid: rc.pid, x: +m.x || 0, y: +m.y || 0, a: +m.a || 0, w: m.w | 0 };
-  for (const other of room.clients) if (other !== rc && other.c) send(other.c.ws, msg);
+  const s = JSON.stringify(msg);
+  for (const other of room.clients) if (other !== rc && other.c && other.c.ws.readyState === 1) { try { other.c.ws.send(s); } catch (_) {} }
 }
 
 function onHit(room, rc, m) {
@@ -211,7 +271,7 @@ function onHit(room, rc, m) {
   if (rc.state && Math.hypot((rc.state.x || 0) - hx, (rc.state.y || 0) - hy) > HIT_REACH) return;
   victim.hp = (victim.hp == null ? 100 : victim.hp) - dmg;
   if (victim.hp > 0) {
-    for (const other of room.clients) if (other.c) send(other.c.ws, { t: 'hurt', pid: victim.pid, hp: victim.hp, hx, hy, by: rc.pid });
+    broadcast(room, { t: 'hurt', pid: victim.pid, hp: victim.hp, hx, hy, by: rc.pid });
     return;
   }
   victim.alive = false; victim.hp = 0;
@@ -220,12 +280,13 @@ function onHit(room, rc, m) {
     t: 'kill', killer: rc.pid, killerTeam: rc.team, victim: victim.pid, victimTeam: victim.team,
     x: victim.state?.x || hx, y: victim.state?.y || hy, score: room.score,
   };
-  for (const other of room.clients) if (other.c) send(other.c.ws, killMsg);
+  broadcast(room, killMsg);
   if (teamMode(room.mode)) {
     const victimRef = victim;
     setTimeout(() => {
       if (room.over) return;
       victimRef.alive = true; victimRef.hp = 100; victimRef.state = null;
+      victimRef._prev = null;
       if (victimRef.c) send(victimRef.c.ws, { t: 'respawn' });
       broadcastSnapshot(room);
     }, RESPAWN_MS);
@@ -256,7 +317,7 @@ function endMatch(room, winnerTeam, winnerPid) {
   clearInterval(room.timer);
   for (const rc of room.clients) {
     if (rc.holdTimer) clearTimeout(rc.holdTimer);
-    if (rc.c) { send(rc.c.ws, { t: 'matchEnd', winnerTeam: winnerTeam || null, winnerPid: winnerPid || null, score: room.score }); rc.c.room = null; }
+    if (rc.c) { send(rc.c.ws, { t: 'matchEnd', winnerTeam: winnerTeam || null, winnerPid: winnerPid || null, score: room.score }); rc.c.room = null; presenceChanged(rc.c); }
   }
   rooms.delete(room.id);
   console.log(`[room ${room.id}] ended — winner ${winnerPid || winnerTeam || 'nobody'}`);
@@ -269,8 +330,7 @@ function removeHeld(room, rc) {
   if (room.clients.length === 0) {
     clearInterval(room.timer); room.over = true; rooms.delete(room.id); return;
   }
-  const msg = { t: 'roster', players: rosterOf(room) };
-  for (const o of room.clients) if (o.c) send(o.c.ws, msg);
+  broadcast(room, { t: 'roster', players: rosterOf(room) });
   maybeEnd(room);
 }
 
@@ -279,13 +339,13 @@ function dropFromRoom(client) {
   if (!room) return;
   const rc = room.clients.find(r => r.c === client);
   client.room = null;
+  if (client.pid) presenceChanged(client);
   if (!rc || room.over) return;
   rc.hold = true;
   rc.c = null;
   if (rc.holdTimer) clearTimeout(rc.holdTimer);
   rc.holdTimer = setTimeout(() => removeHeld(room, rc), REJOIN_MS);
-  const msg = { t: 'roster', players: rosterOf(room) };
-  for (const o of room.clients) if (o.c) send(o.c.ws, msg);
+  broadcast(room, { t: 'roster', players: rosterOf(room) });
 }
 
 function tryRejoin(client) {
@@ -296,6 +356,7 @@ function tryRejoin(client) {
     if (rc.holdTimer) clearTimeout(rc.holdTimer);
     rc.hold = false;
     rc.holdTimer = null;
+    rc._prev = null;
     rc.c = client;
     rc.name = client.name || rc.name;
     client.room = room;
@@ -342,6 +403,61 @@ function onDecline(client) {
   if (fromInfo && fromInfo.online) send(fromInfo.ws, { t: 'notice', msg: (client.name || 'Player') + ' ne challenge decline kar diya.' });
 }
 
+function onFriendRequest(client, m) {
+  if (!client.pid) return;
+  const to = String(m.to || '').trim();
+  if (!to || to === client.pid) { send(client.ws, { t: 'notice', msg: 'Khud ko friend request nahi bhej sakte.' }); return; }
+  if (friendsSet(client.pid).has(to)) { send(client.ws, { t: 'notice', msg: 'Ye player pehle se tumhari friend list me hai.' }); return; }
+  // PID kabhi server par aaya hi nahi ho to bhi accept karna useless hoga —
+  // lekin jo player pehle login kar chuka hai (directory me hai, ab offline hai)
+  // use request store hogi aur next login par notification dikhegi.
+  const target = directory.get(to);
+  if (!target) { send(client.ws, { t: 'notice', msg: 'Ye ID nahi mili. Sahi Player ID daalo (friend apni ID copy karke bhejega).' }); return; }
+  pruneRequests(to);
+  const rm = reqMap(to);
+  if (rm.has(client.pid)) { send(client.ws, { t: 'notice', msg: 'Request pehle se bheji hui hai.' }); return; }
+  rm.set(client.pid, { fromName: client.name, at: now() });
+  if (target.online && target.client) {
+    send(target.client.ws, { t: 'friendRequest', from: client.pid, fromName: client.name });
+    send(client.ws, { t: 'notice', msg: (target.name || 'Player') + ' ko friend request bhej di.' });
+  } else {
+    send(client.ws, { t: 'notice', msg: (target.name || 'Player') + ' offline hai — game kholte hi request dikhegi.' });
+  }
+}
+function onAcceptFriend(client, m) {
+  if (!client.pid) return;
+  const from = String(m.from || '');
+  pruneRequests(client.pid);
+  const rm = reqMap(client.pid);
+  if (!rm.has(from)) { send(client.ws, { t: 'notice', msg: 'Ye request ab valid nahi hai.' }); return; }
+  rm.delete(from);
+  friendsSet(client.pid).add(from); friendsSet(from).add(client.pid);
+  // Reverse pending request bhi saaf karo (agar dono ne ek dusre ko bheja tha)
+  const rev = friendReqs.get(from); if (rev) rev.delete(client.pid);
+  sendFriends(client);
+  const fi = directory.get(from);
+  if (fi && fi.online && fi.client) { sendFriends(fi.client); send(fi.client.ws, { t: 'notice', msg: (client.name || 'Player') + ' ne friend request accept kar li.' }); }
+  send(client.ws, { t: 'notice', msg: 'Friend add ho gaya.' });
+  notifyFriends(client.pid); notifyFriends(from);
+}
+function onDeclineFriend(client, m) {
+  if (!client.pid) return;
+  const from = String(m.from || '');
+  reqMap(client.pid).delete(from);
+  const fi = directory.get(from);
+  if (fi && fi.online && fi.client) send(fi.client.ws, { t: 'notice', msg: (client.name || 'Player') + ' ne friend request decline kar di.' });
+  sendFriends(client);
+}
+function onRemoveFriend(client, m) {
+  if (!client.pid) return;
+  const pid = String(m.pid || '');
+  friendsSet(client.pid).delete(pid);
+  const other = friendsOf.get(pid); if (other) other.delete(client.pid);
+  sendFriends(client);
+  notifyFriends(pid, null);
+  const fi = directory.get(pid);
+  if (fi && fi.online && fi.client) sendFriends(fi.client);
+}
 function onSearch(client, m) {
   const q = String(m.q || '').toLowerCase();
   const hits = [];
@@ -362,7 +478,7 @@ function claimPid(client, pid, name) {
       const rc = old.room.clients.find(r => r.pid === pid);
       if (rc) {
         if (rc.holdTimer) clearTimeout(rc.holdTimer);
-        rc.hold = false; rc.holdTimer = null; rc.c = client; rc.name = name;
+        rc.hold = false; rc.holdTimer = null; rc.c = client; rc.name = name; rc._prev = null;
         client.room = old.room; client.team = rc.team;
         old.room = null;
         try { old.ws.close(); } catch (_) {}
@@ -378,11 +494,19 @@ function claimPid(client, pid, name) {
   }
   directory.set(pid, { name, online: true, ws: client.ws, client });
   send(client.ws, { t: 'welcome', pid, id: client.id });
+  // Login par: pending friend requests + friends list bhejo (offline requests yahi deliver hongi)
+  sendFriends(client);
+  notifyFriends(client.pid);
   tryRejoin(client);
 }
 
 wss.on('connection', ws => {
+  // Nagle OFF: chhote packets ko 40ms (kuch OS par 200ms) rokna = seedha lag.
+  // Sabse bada ping fix yahi hai. Socket keepalive dead peers jaldi pakadta hai.
+  try { ws._socket.setNoDelay(true); ws._socket.setKeepAlive(true, 10000); } catch (_) {}
   const client = { id: nextId++, ws, pid: null, name: 'Player', room: null, team: null, queuedMode: null, incoming: null };
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch (_) { return; }
     if (!m || typeof m.t !== 'string') return;
@@ -400,16 +524,18 @@ wss.on('connection', ws => {
       case 'hit':   { const room = roomOf(client); const rc = room && room.clients.find(r => r.c === client); if (rc) onHit(room, rc, m); break; }
       case 'chat': {
         const room = roomOf(client);
-        if (room) {
-          const msg = { t: 'chat', pid: client.pid, name: client.name, msg: String(m.msg || '').slice(0, 140) };
-          for (const rc of room.clients) if (rc.c) send(rc.c.ws, msg);
-        }
+        if (room) broadcast(room, { t: 'chat', pid: client.pid, name: client.name, msg: String(m.msg || '').slice(0, 140) });
         break;
       }
       case 'challenge': onChallenge(client, m); break;
       case 'accept': onAccept(client); break;
       case 'decline': onDecline(client); break;
       case 'search': onSearch(client, m); break;
+      case 'friendRequest': onFriendRequest(client, m); break;
+      case 'acceptFriend': onAcceptFriend(client, m); break;
+      case 'declineFriend': onDeclineFriend(client, m); break;
+      case 'removeFriend': onRemoveFriend(client, m); break;
+      case 'getFriends': sendFriends(client); break;
       case 'ping': send(ws, { t: 'pong', ts: m.ts }); break;
       default: break;
     }
@@ -419,9 +545,20 @@ wss.on('connection', ws => {
     dropFromRoom(client);
     const info = client.pid && directory.get(client.pid);
     if (info && info.ws === ws) { info.online = false; info.client = info.client === client ? null : info.client; }
+    if (client.pid) notifyFriends(client.pid);
   });
   ws.on('error', () => {});
 });
+
+// Dead-connection sweep: aadhe-band connections 2 min me saaf.
+const keepaliveTimer = setInterval(() => {
+  wss.clients.forEach(ws => {
+    if (ws.isAlive === false) { try { ws.terminate(); } catch (_) {} return; }
+    ws.isAlive = false;
+    try { ws.ping(); } catch (_) {}
+  });
+}, 30000);
+keepaliveTimer.unref();
 
 httpServer.listen(PORT, () => {
   const html = path.join(ROOT, 'topdown-shooter.html');

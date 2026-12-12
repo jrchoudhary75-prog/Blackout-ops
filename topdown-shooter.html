@@ -7,27 +7,38 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="theme-color" content="#05070c" />
 <title>BLACKOUT — Top-Down Shooter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
+  :root{
+    --bg:#07090d; --panel:#0d1117; --panel2:#11161f; --line:#232b38; --line2:#2e394b;
+    --txt:#e8edf5; --mut:#8a94a6; --dim:#5c6678; --acc:#d8b24a; --acc2:#a9862f;
+    --good:#7fc96b; --bad:#e0665a; --info:#7fb0d8; --r:4px;
+  }
   * { margin:0; padding:0; box-sizing:border-box; scrollbar-width:none; -ms-overflow-style:none; }
   *::-webkit-scrollbar { width:0; height:0; display:none; }
   html,body { width:100%; height:100%; overflow:hidden; background:#000; }
-  body { font-family:'Trebuchet MS','Segoe UI',system-ui,sans-serif; color:#c9cdd6; cursor:crosshair;
+  body { font-family:'Inter',system-ui,sans-serif; color:#c9cdd6; cursor:crosshair;
          -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none;
          -webkit-touch-callout:none; touch-action:none; overscroll-behavior:none; }
   canvas { display:block; }
+  .display, h1, h2, .brandMark, .splashLogo, .pickV, .lcard .nm, .gcard .gname { font-family:'Rajdhani','Inter',sans-serif; }
+  .mono, .stat b, #ammo, .mpRow input, #mpChat input { font-family:'JetBrains Mono',ui-monospace,monospace; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
 
   #hud { position:fixed; inset:0; pointer-events:none; z-index:20; }
   .panel {
-    position:absolute; bottom:20px; padding:9px 15px; border-radius:9px;
-    background:linear-gradient(180deg,rgba(14,18,26,.82),rgba(8,10,16,.86));
-    border:1px solid rgba(90,110,140,.26); backdrop-filter:blur(4px);
-    font-size:12px; letter-spacing:1.6px; color:#8b95a8; box-shadow:0 8px 26px rgba(0,0,0,.4);
+    position:absolute; bottom:20px; padding:10px 14px; border-radius:var(--r);
+    background:var(--panel); border:1px solid var(--line); border-top:2px solid var(--line2);
+    font-size:11px; letter-spacing:1.4px; color:var(--mut);
   }
   #hpWrap { left:22px; width:216px; }
-  #hpTxt { float:right; color:#dbe3ef; letter-spacing:1px; }
-  .bar { height:8px; background:rgba(255,255,255,.08); border-radius:5px; overflow:hidden; margin-top:8px; }
+  #hpTxt { float:right; color:var(--txt); letter-spacing:0; }
+  .bar { height:6px; background:#1b212c; border-radius:2px; overflow:hidden; margin-top:8px; }
   .bar i { display:block; height:100%; width:100%; transition:width .12s linear; }
-  #hpFill { background:linear-gradient(90deg,#a02020,#e04a3a); box-shadow:0 0 10px rgba(220,70,60,.5); }
+  #hpFill { background:linear-gradient(90deg,#9b2c22,#d9542f); }
   #ammoWrap { left:254px; }
   #wpnName { font-size:10.5px; letter-spacing:2px; color:#8b95a8; }
   #ammo { font-size:25px; font-weight:700; letter-spacing:2px; color:#e8d6a8; }
@@ -37,16 +48,14 @@
   .k { color:#6d7688; }
 
   #topbar { position:absolute; top:14px; left:50%; transform:translateX(-50%); display:flex;
-            background:linear-gradient(180deg,rgba(14,18,26,.82),rgba(8,10,16,.86));
-            border:1px solid rgba(90,110,140,.26); border-radius:10px; overflow:hidden;
-            backdrop-filter:blur(4px); box-shadow:0 8px 26px rgba(0,0,0,.4); }
+            background:var(--panel); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; }
   .stat { display:flex; flex-direction:column; align-items:center; gap:1px; padding:7px 17px;
-          border-right:1px solid rgba(90,110,140,.16); }
+          border-right:1px solid var(--line); }
   .stat:last-child { border-right:none; }
-  .stat span { font-size:8.5px; letter-spacing:2.5px; color:#6d7688; }
-  .stat b { font-size:15px; letter-spacing:1px; color:#e0e6f0; }
+  .stat span { font-size:8.5px; letter-spacing:2px; color:var(--dim); }
+  .stat b { font-size:15px; letter-spacing:0; color:var(--txt); }
   .stat b i { font-style:normal; }
-  .stat b.gold { color:#e6c860; }
+  .stat b.gold { color:var(--acc); }
 
   #reloadNote { position:absolute; left:50%; top:56%; transform:translateX(-50%); font-size:15px; letter-spacing:4px; color:#e0b24a; opacity:0; transition:opacity .15s; }
   #hurt { position:fixed; inset:0; pointer-events:none; z-index:25; opacity:0;
@@ -55,136 +64,140 @@
          background:radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,.85) 100%); }
 
   .overlay { position:fixed; inset:0; z-index:60; display:flex; flex-direction:column; align-items:center; justify-content:center;
-             text-align:center; gap:14px; background:radial-gradient(ellipse at center, rgba(6,8,14,.9), rgba(0,0,0,.98)); }
-  .overlay h1 { font-size:44px; letter-spacing:12px; font-weight:300; color:#c9d2e2; text-shadow:0 0 30px rgba(70,110,170,.35); }
-  .overlay p { max-width:600px; font-size:14px; line-height:1.9; color:#8e97a8; padding:0 24px; }
+             text-align:center; gap:14px; background:rgba(4,6,9,.94); }
+  .overlay h1 { font-size:42px; letter-spacing:8px; font-weight:700; color:var(--txt); }
+  .overlay p { max-width:600px; font-size:14px; line-height:1.7; color:var(--mut); padding:0 24px; }
   .overlay .keys { display:flex; gap:9px; flex-wrap:wrap; justify-content:center; margin-top:6px; }
-  .overlay .keys span { border:1px solid #2b3342; border-radius:4px; padding:6px 12px; font-size:12px; color:#9aa3b4; }
-  .btn { margin-top:12px; padding:13px 42px; font-size:13px; letter-spacing:5px; text-transform:uppercase;
-         color:#dfe5ef; background:transparent; border:1px solid #3d4a5e; border-radius:3px; cursor:pointer; font-family:inherit; transition:.22s; }
-  .btn:hover { background:#16202e; border-color:#5b7bb0; box-shadow:0 0 26px rgba(70,110,170,.35); }
+  .overlay .keys span { border:1px solid var(--line2); border-radius:3px; padding:6px 12px; font-size:12px; color:#aab4c6; background:var(--panel2); }
+  .btn { margin-top:12px; padding:12px 34px; font-family:'Rajdhani',sans-serif; font-size:15px; font-weight:700; letter-spacing:2.5px; text-transform:uppercase;
+         color:var(--txt); background:var(--panel2); border:1px solid var(--line2); border-radius:var(--r); cursor:pointer; transition:border-color .15s, background .15s, transform .1s; }
+  .btn:hover { border-color:var(--acc); background:#171e29; }
+  .btn:active { transform:translateY(1px); }
   .hidden { display:none !important; }
 
   /* ---------- ARMORY (weapon upgrade menu) ---------- */
   #armory { z-index:70; overflow-y:auto; padding:44px 20px; gap:12px; }
-  #armory h1 { font-size:34px; letter-spacing:12px; }
-  #armory .sub { font-size:13px; letter-spacing:1px; color:#8e97a8; }
-  #armory .sub b { color:#e6c860; }
+  #armory h1 { font-size:32px; letter-spacing:6px; font-weight:700; }
+  #armory .sub { font-size:13px; color:var(--mut); }
+  #armory .sub b { color:var(--acc); }
   #gunGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(232px,1fr)); gap:16px; width:min(1040px,94vw); margin:6px 0; }
-  .gcard { background:linear-gradient(180deg,rgba(20,26,38,.92),rgba(9,13,20,.92));
-           border:1px solid #2b3648; border-radius:10px; padding:12px; text-align:left; transition:.18s; }
-  .gcard.equipped { border-color:#5b8fd0; box-shadow:0 0 24px rgba(70,130,210,.35); }
-  .gcard img { width:100%; height:82px; object-fit:contain; background:radial-gradient(ellipse at center,rgba(40,52,72,.5),rgba(0,0,0,.45));
-               border-radius:6px; margin-bottom:9px; }
-  .gcard .gname { font-size:15px; letter-spacing:2px; color:#e6ecf7; }
-  .gcard .gtier { font-size:11px; letter-spacing:1.5px; color:#8fa0ba; margin:3px 0 6px; }
-  .gcard .gstat { font-size:11.5px; color:#9aa7bd; line-height:1.7; }
-  .gcard .gstat b { color:#d8c27a; }
+  .gcard { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:12px; text-align:left; }
+  .gcard.equipped { border-color:var(--acc); }
+  .gcard img { width:100%; height:82px; object-fit:contain; background:var(--panel2); border:1px solid var(--line); border-radius:3px; margin-bottom:9px; }
+  .gcard .gname { font-size:16px; font-weight:700; letter-spacing:1px; color:var(--txt); }
+  .gcard .gtier { font-size:11px; color:var(--mut); margin:3px 0 6px; }
+  .gcard .gstat { font-size:11.5px; color:#aab4c6; line-height:1.7; }
+  .gcard .gstat b { color:var(--acc); }
   .gcard .gbtns { display:flex; gap:8px; margin-top:11px; }
-  .gcard .gbtns button { flex:1; padding:8px; font-size:11px; letter-spacing:1.5px; border-radius:5px; cursor:pointer;
-                         font-family:inherit; border:1px solid #3d4a5e; background:transparent; color:#cfd8e6; transition:.15s; }
-  .gcard .gbtns button:hover { background:#1a2536; border-color:#5b7bb0; }
-  .gcard .gbtns button.buy { border-color:#6b5a20; color:#e6cf8a; }
-  .gcard .gbtns button.buy:hover { background:#2a2412; }
+  .gcard .gbtns button { flex:1; padding:8px; font-size:11px; letter-spacing:1px; border-radius:3px; cursor:pointer;
+                         font-family:'Rajdhani',sans-serif; font-weight:700; border:1px solid var(--line2); background:transparent; color:var(--txt); }
+  .gcard .gbtns button:hover { border-color:var(--acc); }
+  .gcard .gbtns button.buy { border-color:var(--acc2); color:#f2df9f; }
+  .gcard .gbtns button.buy:hover { border-color:var(--acc); }
   .gcard .gbtns button:disabled { opacity:.35; cursor:not-allowed; background:transparent; }
-  .gcat { grid-column:1/-1; margin:18px 0 0; font-size:11px; letter-spacing:6px; color:#8fa0ba;
-          padding-bottom:9px; border-bottom:1px solid #1b2431; }
+  .gcat { grid-column:1/-1; margin:18px 0 0; font-size:12px; letter-spacing:3px; font-weight:700; font-family:'Rajdhani',sans-serif; color:var(--txt);
+          padding-bottom:9px; border-bottom:1px solid var(--line); }
   .gcat:first-child { margin-top:0; }
   /* per-weapon DMG / MAG / RATE upgrade tracks */
-  .gcard .gups { display:flex; gap:7px; margin-top:11px; padding-top:10px; border-top:1px solid #1b2431; }
+  .gcard .gups { display:flex; gap:7px; margin-top:11px; padding-top:10px; border-top:1px solid var(--line); }
   .gcard .gup { flex:1; display:flex; flex-direction:column; align-items:center; gap:5px; }
-  .gcard .gup .gl { font-size:9px; letter-spacing:1.5px; color:#8fa0ba; }
+  .gcard .gup .gl { font-size:9px; letter-spacing:1px; color:var(--mut); }
   .gcard .gpips { display:flex; gap:2.5px; }
-  .gcard .gpips i { display:block; width:6px; height:6px; border-radius:50%; background:#2b3648; }
-  .gcard .gpips i.on { background:#e6c860; box-shadow:0 0 6px rgba(230,200,96,.6); }
-  .gcard .gubuy { width:100%; padding:5px 2px; font-size:10px; letter-spacing:.5px; font-family:inherit;
-                  border:1px solid #3d4a5e; border-radius:5px; background:transparent; color:#cfd8e6; cursor:pointer; transition:.15s; }
-  .gcard .gubuy:hover { background:#1a2536; border-color:#5b7bb0; }
+  .gcard .gpips i { display:block; width:6px; height:6px; border-radius:1px; background:#2b3442; }
+  .gcard .gpips i.on { background:var(--acc); }
+  .gcard .gubuy { width:100%; padding:5px 2px; font-size:10px; font-family:inherit;
+                  border:1px solid var(--line2); border-radius:3px; background:transparent; color:var(--txt); cursor:pointer; }
+  .gcard .gubuy:hover { border-color:var(--acc); }
   .gcard .gubuy:disabled { opacity:.35; cursor:not-allowed; background:transparent; }
 
   /* ---------- SHARED MENU BUTTONS ---------- */
-  .btn.ghost { border-color:#26303f; color:#9aa3b4; }
-  .btn.ghost:hover { border-color:#4a5a72; background:#0e141d; box-shadow:none; }
-  .btn.primary { border-color:#8a6f28; color:#f4e6b8;
-                 background:linear-gradient(180deg,rgba(122,96,30,.34),rgba(58,46,15,.18)); }
-  .btn.primary:hover { background:linear-gradient(180deg,rgba(164,130,42,.5),rgba(80,64,20,.3));
-                       border-color:#dcb64e; box-shadow:0 0 36px rgba(220,182,78,.38); }
+  .btn.ghost { background:transparent; border-color:var(--line); color:var(--mut); }
+  .btn.ghost:hover { border-color:var(--line2); color:var(--txt); background:var(--panel2); }
+  .btn.primary { border-color:var(--acc2); color:#f2df9f; background:rgba(216,178,74,.12); }
+  .btn.primary:hover { border-color:var(--acc); background:rgba(216,178,74,.2); color:#fff3cf; }
   .navRow { display:flex; gap:14px; margin-top:8px; }
 
   /* ---------- FULL SCREENS ---------- */
   .screen { position:fixed; inset:0; z-index:55; display:flex; flex-direction:column;
-            background:radial-gradient(ellipse at 50% 24%, #0a1119 0%, #05070c 56%, #010203 100%); }
+            background:var(--bg); }
 
   /* ---------- SPLASH (premium) ---------- */
   #splash { align-items:center; justify-content:center; z-index:80; cursor:pointer; overflow:hidden; }
-  .spGrid { position:absolute; inset:-40%; opacity:.5;
-            background-image:linear-gradient(rgba(90,140,200,.10) 1px,transparent 1px),
-                             linear-gradient(90deg,rgba(90,140,200,.10) 1px,transparent 1px);
-            background-size:46px 46px; transform:perspective(420px) rotateX(62deg);
-            -webkit-mask-image:radial-gradient(ellipse at 50% 60%,#000 8%,transparent 70%);
-            mask-image:radial-gradient(ellipse at 50% 60%,#000 8%,transparent 70%);
-            animation:spDrift 15s linear infinite; }
-  @keyframes spDrift { to { background-position:0 460px,460px 0; } }
-  .spScan { position:absolute; left:0; right:0; height:34%; pointer-events:none;
-            background:linear-gradient(180deg,transparent,rgba(120,190,255,.09),transparent);
-            animation:spScan 4.6s ease-in-out infinite; }
-  @keyframes spScan { 0%,100%{ transform:translateY(-40%); opacity:0; } 45%{opacity:1;} 60%{ transform:translateY(250%); opacity:0; } }
+  .spGrid { position:absolute; inset:0; opacity:.35;
+            background-image:linear-gradient(rgba(216,178,74,.055) 1px,transparent 1px),
+                             linear-gradient(90deg,rgba(216,178,74,.055) 1px,transparent 1px);
+            background-size:56px 56px; }
+  .spScan { display:none; }
   .spCore { position:relative; display:flex; flex-direction:column; align-items:center; gap:12px; }
-  .spRing { position:absolute; top:-104px; left:50%; width:150px; height:150px; margin-left:-75px;
-            border:1px solid rgba(120,180,240,.32); border-radius:50%; animation:spSpin 9s linear infinite; }
-  .spRing::before { content:''; position:absolute; inset:15px; border:1px dashed rgba(120,180,240,.22); border-radius:50%; }
-  .spRing span { position:absolute; top:-4px; left:50%; width:8px; height:8px; margin-left:-4px; border-radius:50%;
-                 background:#9fe0ff; box-shadow:0 0 16px #6cb8ff; }
-  @keyframes spSpin { to { transform:rotate(360deg); } }
-  .splashLogo { font-size:clamp(38px,8.5vw,78px); font-weight:200; letter-spacing:20px; color:#eef4fd;
-                text-shadow:0 0 70px rgba(100,160,230,.55); animation:pulseIn 1.3s cubic-bezier(.2,.8,.2,1); }
-  .splashTag { font-size:11px; letter-spacing:11px; color:#6d7c93; margin-left:11px; animation:fadeUp .9s .3s both; }
+  .spRing { display:none; }
+  .splashLogo { font-size:clamp(40px,9vw,84px); font-weight:700; letter-spacing:10px; color:var(--txt);
+                animation:pulseIn 1s cubic-bezier(.2,.8,.2,1); }
+  .splashLogo::after { content:''; display:block; width:64px; height:3px; background:var(--acc); margin:14px auto 0; }
+  .splashTag { font-size:11px; letter-spacing:5px; color:var(--dim); animation:fadeUp .9s .3s both; }
   .spLoad { position:absolute; bottom:min(17vh,158px); display:flex; flex-direction:column; align-items:center; gap:11px; animation:fadeUp .9s .5s both; }
   .splashBar { width:min(340px,64vw); height:3px; background:rgba(255,255,255,.08); border-radius:3px; overflow:hidden; }
-  .splashBar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#2f5f95,#a4dcff);
-                 box-shadow:0 0 16px rgba(120,190,255,.7); animation:load 2.1s ease-in-out forwards; }
-  .spStatus { font-size:10px; letter-spacing:4px; color:#5d6b80; }
+  .splashBar i { display:block; height:100%; width:0; background:var(--acc); animation:load 2.1s ease-in-out forwards; }
+  .spStatus { font-size:10px; letter-spacing:3px; color:var(--dim); }
   .spDots i { display:inline-block; width:3px; height:3px; margin-left:3px; border-radius:50%; background:#5d6b80; animation:spDot 1.2s infinite; }
   .spDots i:nth-child(2){ animation-delay:.2s; } .spDots i:nth-child(3){ animation-delay:.4s; }
   @keyframes spDot { 0%,100%{opacity:.2;} 50%{opacity:1;} }
   .spFoot { position:absolute; bottom:20px; left:0; right:0; display:flex; justify-content:space-between; gap:10px;
-            padding:0 26px; font-size:10px; letter-spacing:3px; color:#3f4b5d; }
-  .spHint { animation:blink 1.6s infinite; color:#5b7bb0; }
+            padding:0 26px; font-size:10px; letter-spacing:2px; color:var(--dim); }
+  .spHint { animation:blink 1.6s infinite; color:var(--acc); }
   @keyframes load { to { width:100%; } }
-  @keyframes blink { 0%,100%{opacity:.25;} 50%{opacity:.9;} }
-  @keyframes pulseIn { from{opacity:0; letter-spacing:40px; filter:blur(6px);} to{opacity:1; letter-spacing:20px; filter:blur(0);} }
+  @keyframes blink { 0%,100%{opacity:.35;} 50%{opacity:1;} }
+  @keyframes pulseIn { from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
   @keyframes fadeUp { from{opacity:0; transform:translateY(14px);} to{opacity:1; transform:translateY(0);} }
 
   /* ---------- LOBBY ---------- */
   #lobby { padding:24px 34px; }
   .lobbyTop { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:14px;
-              border-bottom:1px solid #1b2431; padding-bottom:15px; }
-  .brandMark { font-size:clamp(28px,4vw,42px); font-weight:200; letter-spacing:15px; color:#eaf1fb;
-               text-shadow:0 0 34px rgba(90,150,220,.35); }
-  .brandSub { font-size:11px; letter-spacing:7px; color:#6d7c93; margin-top:5px; }
+              border-bottom:1px solid var(--line); padding-bottom:15px; }
+  .brandMark { font-size:clamp(30px,4vw,44px); font-weight:700; letter-spacing:8px; color:var(--txt); }
+  .brandMark::after { content:''; display:block; width:44px; height:3px; background:var(--acc); margin-top:8px; }
+  .brandSub { font-size:10px; letter-spacing:3px; color:var(--dim); margin-top:8px; }
   .walletWrap { display:flex; gap:28px; align-items:flex-end; }
-  .wallet { font-size:10.5px; letter-spacing:3px; color:#7d879b; text-align:right; }
-  .wallet b { display:block; font-size:25px; color:#e6c860; letter-spacing:2px; margin-top:3px; }
+  .wallet { font-size:10px; letter-spacing:2px; color:var(--mut); text-align:right; }
+  .wallet b { display:block; font-size:22px; color:var(--acc); margin-top:3px; }
+  .profileBtn { display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--line);
+                border-left:3px solid var(--acc); border-radius:var(--r); padding:8px 14px 8px 10px; cursor:pointer;
+                font-family:inherit; color:var(--txt); text-align:left; }
+  .profileBtn:hover { border-color:var(--acc); }
+  .profileBtn .avatar { width:36px; height:36px; border-radius:50%; background:#2a3342; border:1.5px solid var(--line2);
+                        display:flex; align-items:center; justify-content:center; font-family:'Rajdhani',sans-serif;
+                        font-weight:700; font-size:16px; color:var(--acc); flex:0 0 auto; }
+  .profileBtn .pName { display:block; font-size:14px; font-weight:600; line-height:1.2; max-width:140px;
+                       overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .profileBtn .pUid { display:block; font-size:10px; color:var(--dim); font-family:'JetBrains Mono',monospace; margin-top:1px; }
+  .profileBtn .pHint { margin-left:2px; font-size:9px; letter-spacing:1px; color:var(--dim); text-transform:uppercase; }
+  .profileCard { text-align:left; }
+  .profileCard .row { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line);
+                      border-radius:var(--r); background:var(--panel2); margin-bottom:10px; }
+  .profileCard .row span { font-size:10px; letter-spacing:2px; color:var(--dim); flex:0 0 64px; text-transform:uppercase; }
+  .profileCard .row code { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-family:'JetBrains Mono',monospace; font-size:14px; color:var(--acc); }
+  .profileCard input { flex:1; min-width:0; background:var(--panel); border:1px solid var(--line2); border-radius:3px;
+                       color:var(--txt); font-size:14px; padding:10px 12px; outline:none; font-family:inherit; }
+  .profileCard input:focus { border-color:var(--acc); }
+  .profileCard input.err { border-color:var(--bad); }
+  .profileCard .hint { font-size:11px; color:var(--dim); line-height:1.6; margin:2px 0 12px; }
+  .profileCard .hint b { color:var(--mut); }
 
   .lobbyBody { flex:1; display:flex; align-items:center; justify-content:center; padding:22px; min-height:0; overflow:auto; }
   .pickGrid { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; width:min(900px,94vw); }
   .pick { position:relative; display:flex; flex-direction:column; gap:6px; align-items:flex-start; min-height:158px;
-          background:linear-gradient(180deg,rgba(18,24,34,.92),rgba(9,12,19,.92));
-          border:1px solid #222c3b; border-radius:12px; padding:20px; cursor:pointer;
-          font-family:inherit; color:inherit; text-align:left; transition:.16s; overflow:hidden; }
-  .pick:hover { border-color:#3f5a80; transform:translateY(-3px); box-shadow:0 16px 44px rgba(0,0,0,.55); }
-  .pick::after { content:''; position:absolute; left:0; top:16px; bottom:16px; width:2px; border-radius:2px;
-                 background:linear-gradient(180deg,#5b7bb0,rgba(91,123,176,0)); opacity:0; transition:.16s; }
+          background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:20px; cursor:pointer;
+          font-family:inherit; color:inherit; text-align:left; transition:border-color .15s; overflow:hidden; }
+  .pick:hover { border-color:var(--acc2); }
+  .pick::after { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--acc); opacity:0; }
   .pick:hover::after { opacity:1; }
-  .pick:active { transform:translateY(-1px); }
-  .pickL { font-size:10px; letter-spacing:5px; color:#6d7c93; }
-  .pickV { font-size:clamp(17px,2.2vw,23px); letter-spacing:3px; color:#eaf1fb; }
-  .pickS { font-size:11px; letter-spacing:2px; color:#8fa0ba; }
-  .pickGo { margin-top:auto; padding-top:12px; font-size:10px; letter-spacing:2px; color:#5b7bb0; }
-  .pickSw { display:flex; height:22px; width:100%; border-radius:5px; overflow:hidden; margin-top:4px; border:1px solid rgba(0,0,0,.5); }
+  .pickL { font-size:10px; letter-spacing:2px; color:var(--dim); text-transform:uppercase; }
+  .pickV { font-size:clamp(18px,2.2vw,24px); font-weight:700; letter-spacing:1.5px; color:var(--txt); }
+  .pickS { font-size:11.5px; color:var(--mut); }
+  .pickGo { margin-top:auto; padding-top:12px; font-size:10px; letter-spacing:1.5px; color:var(--acc); text-transform:uppercase; }
+  .pickSw { display:flex; height:18px; width:100%; border-radius:2px; overflow:hidden; margin-top:4px; border:1px solid rgba(0,0,0,.5); }
   .pickSw i { flex:1; }
   .pick img { width:150px; height:48px; object-fit:contain; margin-top:2px;
-              background:radial-gradient(ellipse at center,rgba(40,52,72,.32),rgba(0,0,0,.22)); border-radius:6px; }
+              background:var(--panel2); border:1px solid var(--line); border-radius:3px; }
   .picker { align-items:center; justify-content:center; z-index:82; background:rgba(2,4,8,.92); padding:24px; }
   .modalBox.wide { width:min(1020px,95vw); max-height:88vh; overflow:auto; text-align:left; }
   .modalBox.wide h2 { text-align:center; }
@@ -192,63 +205,72 @@
   .lobbyGrid.mode { grid-template-columns:repeat(auto-fill,minmax(216px,1fr)); }
   .lobbyGrid.map { grid-template-columns:repeat(auto-fill,minmax(184px,1fr)); }
 
-  .lcard { position:relative; background:linear-gradient(180deg,rgba(18,24,34,.9),rgba(9,12,19,.9));
-           border:1px solid #222c3b; border-radius:9px; padding:13px 15px; text-align:left;
-           cursor:pointer; font-family:inherit; color:inherit; transition:.16s; }
-  .lcard:hover { border-color:#3f5a80; transform:translateY(-2px); }
-  .lcard.sel { border-color:#5b9bd5; box-shadow:0 0 0 1px #5b9bd5, 0 0 30px rgba(70,130,210,.26); }
-  .lcard.sel::after { content:'✓'; position:absolute; top:9px; right:12px; color:#8fd0ff; font-size:13px; }
-  .lcard .nm { font-size:16px; letter-spacing:3px; color:#e7edf7; }
-  .lcard .sb { font-size:10px; letter-spacing:2px; color:#7d8ba1; margin:4px 0 7px; }
-  .lcard .ds { font-size:11px; line-height:1.6; color:#93a0b4; }
-  .lcard .tg { display:inline-block; margin-top:9px; font-size:9.5px; letter-spacing:2px;
-               padding:3px 9px; border-radius:20px; border:1px solid #33445c; color:#a9bcd6; }
-  .lcard .sw { height:42px; border-radius:6px; margin-bottom:9px; display:flex; overflow:hidden;
+  .lcard { position:relative; background:var(--panel);
+           border:1px solid var(--line); border-radius:var(--r); padding:14px 16px; text-align:left;
+           cursor:pointer; font-family:inherit; color:inherit; transition:border-color .15s; }
+  .lcard:hover { border-color:var(--line2); }
+  .lcard.sel { border-color:var(--acc); }
+  .lcard.sel::after { content:'✓'; position:absolute; top:9px; right:12px; color:var(--acc); font-size:13px; font-weight:700; }
+  .lcard .nm { font-size:17px; font-weight:700; letter-spacing:1.5px; color:var(--txt); }
+  .lcard .sb { font-size:10px; letter-spacing:1.5px; color:var(--dim); margin:4px 0 7px; text-transform:uppercase; }
+  .lcard .ds { font-size:11.5px; line-height:1.6; color:var(--mut); }
+  .lcard .tg { display:inline-block; margin-top:9px; font-size:9.5px; letter-spacing:1.5px;
+               padding:3px 9px; border-radius:2px; border:1px solid var(--line2); color:#aab4c6; }
+  .lcard .sw { height:36px; border-radius:3px; margin-bottom:9px; display:flex; overflow:hidden;
                border:1px solid rgba(0,0,0,.5); }
   .lcard .sw i { flex:1; }
 
   .lobbyBottom { display:flex; align-items:center; justify-content:center; gap:20px; flex-wrap:wrap;
-                 border-top:1px solid #1b2431; padding-top:17px; }
+                 border-top:1px solid var(--line); padding-top:17px; }
   .loadout { display:flex; align-items:center; gap:14px; }
-  .loadout img { width:150px; height:56px; object-fit:contain;
-                 background:radial-gradient(ellipse at center,rgba(40,52,72,.32),rgba(0,0,0,.22));
-                 border-radius:7px; border:1px solid #222c3b; }
-  .loadout .loL { display:block; font-size:9.5px; letter-spacing:4px; color:#6d7c93; }
-  .loadout .loN { display:block; font-size:15px; letter-spacing:2px; color:#e7edf7; margin-top:3px; }
+  .loadout img { width:150px; height:56px; object-fit:contain; background:var(--panel2); border-radius:var(--r); border:1px solid var(--line); }
+  .loadout .loL { display:block; font-size:9.5px; letter-spacing:2px; color:var(--dim); text-transform:uppercase; }
+  .loadout .loN { display:block; font-size:15px; font-family:'Rajdhani',sans-serif; font-weight:700; letter-spacing:1px; color:var(--txt); margin-top:3px; }
   .lobbyActions { display:flex; gap:12px; flex-wrap:wrap; }
   .lobbyActions .btn { margin-top:0; }
 
   /* ---------- HOW TO PLAY (modal) ---------- */
   #howto { align-items:center; justify-content:center; z-index:85; background:rgba(2,4,8,.88); }
-  .modalBox { width:min(560px,92vw); max-height:90vh; overflow:auto;
-              background:linear-gradient(180deg,rgba(16,21,30,.99),rgba(8,11,17,.99));
-              border:1px solid #26303f; border-radius:12px; padding:30px 32px; text-align:center;
-              box-shadow:0 24px 90px rgba(0,0,0,.65); }
-  .modalBox h2 { font-size:19px; letter-spacing:8px; font-weight:300; color:#e7edf7; margin-bottom:22px; }
-  .ctrlGrid { display:grid; grid-template-columns:1fr 1fr; gap:12px 18px; margin-bottom:20px; }
-  .ctrlGrid > div { display:flex; align-items:center; gap:7px; font-size:12px; color:#9aa7bd; }
-  kbd { display:inline-block; min-width:22px; text-align:center; padding:5px 8px; font-size:10.5px;
-        font-family:inherit; letter-spacing:1px; color:#cfe0f5; background:#141b26;
-        border:1px solid #2c3748; border-bottom-width:2px; border-radius:5px; }
-  .modalBox .tip { font-size:11.5px; line-height:1.85; color:#7d879b; margin-bottom:22px; }
+  .modalBox { width:min(560px,92vw); max-height:90vh; overflow:auto; background:var(--panel);
+              border:1px solid var(--line2); border-top:3px solid var(--acc); border-radius:var(--r); padding:28px 30px; text-align:center; }
+  .modalBox h2 { font-size:20px; letter-spacing:4px; font-weight:700; color:var(--txt); margin-bottom:20px; }
+  .ctrlGrid { display:grid; grid-template-columns:1fr 1fr; gap:12px 18px; margin-bottom:20px; text-align:left; }
+  .ctrlGrid > div { display:flex; align-items:center; gap:7px; font-size:12px; color:#aab4c6; }
+  kbd { display:inline-block; min-width:22px; text-align:center; padding:4px 7px; font-size:10.5px;
+        font-family:'JetBrains Mono',monospace; color:var(--txt); background:var(--panel2);
+        border:1px solid var(--line2); border-bottom-width:2px; border-radius:3px; }
+  .modalBox .tip { font-size:11.5px; line-height:1.7; color:var(--mut); margin-bottom:22px; }
 
   /* ---------- TOUCH CONTROLS ---------- */
   #touch { position:fixed; inset:0; z-index:30; pointer-events:none; }
   #touch.hidden { display:none !important; }
-  .stick { position:absolute; width:118px; height:118px; border-radius:50%;
-           border:2px solid rgba(150,180,220,.30); background:rgba(10,16,26,.34);
-           pointer-events:auto; opacity:.5; transition:opacity .14s, border-color .14s; }
-  .stick.on { opacity:1; border-color:rgba(120,190,255,.8); box-shadow:0 0 22px rgba(80,150,220,.45); }
-  #moveStick { left:84px; bottom:92px; }
-  #aimStick  { right:84px; bottom:92px; }
+  /* Ek hi joystick (left): move karo — character + gun + flashlight usi disha me mudti hai.
+     FIRE button right side bada rakha hai taaki thumb se aaram se dab sake. */
+  .stick { position:absolute; width:124px; height:124px; border-radius:50%;
+           border:1.5px solid rgba(216,178,74,.45); background:rgba(13,17,23,.55);
+           pointer-events:auto; opacity:.75; transition:opacity .14s, border-color .14s; }
+  .stick.on { opacity:1; border-color:var(--acc); }
+  #moveStick { left:22px; bottom:max(22px, env(safe-area-inset-bottom)); }
   .stick i { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px;
-             border-radius:50%; background:radial-gradient(circle at 35% 30%,#9fd0ff,#3f6ea8);
-             box-shadow:0 0 18px rgba(90,150,220,.6); }
-  .tbtns { position:absolute; right:16px; bottom:180px; display:flex; flex-direction:column; gap:12px; pointer-events:auto; }
-  .tbtn { width:56px; height:56px; border-radius:50%; font-family:inherit; font-size:12px; letter-spacing:1px;
-          color:#dfe8f6; background:rgba(12,18,28,.62); border:1px solid rgba(120,150,190,.4);
-          backdrop-filter:blur(3px); cursor:pointer; }
-  .tbtn:active { background:rgba(40,70,110,.75); }
+             border-radius:50%; background:#2a3342; border:1.5px solid var(--line2); border-top-color:var(--acc); }
+  .stick.on i { background:#39465a; }
+  .fireBtn { position:absolute; right:26px; bottom:max(34px, env(safe-area-inset-bottom));
+             width:92px; height:92px; border-radius:50%; pointer-events:auto;
+             font-family:'Rajdhani',sans-serif; font-size:16px; font-weight:700; letter-spacing:2px; color:#fff;
+             background:#8e2f26; border:2px solid rgba(255,180,160,.7);
+             opacity:.9; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .fireBtn.on { opacity:1; transform:scale(.94); background:#b23a2b; border-color:#fff; }
+  .tbtns { position:absolute; right:14px; bottom:150px; display:flex; flex-direction:column; gap:10px; pointer-events:auto; }
+  .tbtn { width:52px; height:52px; border-radius:50%; font-family:'Rajdhani',sans-serif; font-weight:700; font-size:12px; letter-spacing:1px;
+          color:var(--txt); background:rgba(13,17,23,.75); border:1px solid var(--line2); cursor:pointer; touch-action:none; }
+  .tbtn:active { border-color:var(--acc); }
+  /* Portrait me landscape hint — game landscape me hi sahi khelta hai */
+  #rotateHint { position:fixed; inset:0; z-index:90; display:none; align-items:center; justify-content:center;
+    background:var(--bg); color:var(--txt); text-align:center; padding:24px; }
+  #rotateHint .rot { width:54px; height:34px; margin:0 auto 16px; border:2px solid var(--acc); border-radius:6px; animation:rotPulse 1.6s ease-in-out infinite; position:relative; }
+  #rotateHint .rot::after { content:''; position:absolute; right:-8px; top:50%; width:0; height:0; margin-top:-5px; border-left:8px solid var(--acc); border-top:5px solid transparent; border-bottom:5px solid transparent; }
+  @keyframes rotPulse { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(90deg); } }
+  @media (orientation:portrait) and (max-width:820px) { #rotateHint.show { display:flex; } }
 
   /* ---------- MOBILE / NARROW ---------- */
   @media (max-width:820px) {
@@ -285,54 +307,79 @@
     #armory { padding:22px 12px; }
     #armory h1 { font-size:24px; letter-spacing:7px; }
     #gunGrid { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:11px; }
-    #moveStick { left:64px; bottom:76px; width:104px; height:104px; }
-    #aimStick  { right:64px; bottom:76px; width:104px; height:104px; }
-    .stick i { width:46px; height:46px; margin:-23px 0 0 -23px; }
-    .tbtns { right:10px; bottom:148px; gap:9px; }
+    #moveStick { left:18px; bottom:max(18px, env(safe-area-inset-bottom)); width:108px; height:108px; }
+    .fireBtn { right:20px; bottom:max(28px, env(safe-area-inset-bottom)); width:84px; height:84px; font-size:13px; }
+    .stick i { width:48px; height:48px; margin:-24px 0 0 -24px; }
+    .tbtns { right:10px; bottom:132px; gap:9px; }
     .tbtn { width:48px; height:48px; font-size:11px; }
   }
   /* ---------- MULTIPLAYER ---------- */
   .mpRow { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
-  .mpRow label { flex:0 0 74px; font-size:10px; letter-spacing:3px; color:#6d7c93; }
-  .mpRow input { flex:1; background:#0b0f16; border:1px solid #26303f; border-radius:7px;
-                 color:#e7edf7; font-family:inherit; font-size:13px; letter-spacing:1px; padding:11px 13px; outline:none; }
-  .mpRow input:focus { border-color:#3f5a80; box-shadow:0 0 0 1px #3f5a80; }
-  .mpStatus { text-align:center; font-size:11.5px; letter-spacing:2px; color:#8fa0ba; margin:6px 0 14px; min-height:16px; }
-  .mpStatus.err { color:#d9786a; }
+  .mpRow label { flex:0 0 74px; font-size:10px; letter-spacing:2px; color:var(--dim); text-transform:uppercase; }
+  .mpRow input { flex:1; background:var(--panel2); border:1px solid var(--line); border-radius:3px;
+                 color:var(--txt); font-size:13px; padding:11px 12px; outline:none; }
+  .mpRow input:focus { border-color:var(--acc); }
+  .mpStatus { text-align:center; font-size:12px; color:var(--mut); margin:6px 0 14px; min-height:16px; }
+  .mpStatus.err { color:var(--bad); }
   .mpRoster { display:flex; flex-direction:column; gap:7px; margin:6px 0 20px; max-height:42vh; overflow:auto; }
-  .mpRoster .row { display:flex; align-items:center; gap:10px; padding:9px 13px; border-radius:8px;
-                   background:linear-gradient(180deg,rgba(18,24,34,.9),rgba(9,12,19,.9)); border:1px solid #222c3b; }
-  .mpRoster .row .dot { width:9px; height:9px; border-radius:50%; background:#4aa06a; box-shadow:0 0 8px #4aa06a; }
-  .mpRoster .row .nm { font-size:13px; letter-spacing:2px; color:#e7edf7; }
-  .mpRoster .row .tm { margin-left:auto; font-size:9.5px; letter-spacing:2px; padding:3px 10px; border-radius:20px; border:1px solid #33445c; color:#a9bcd6; }
-  .mpRoster .row .tm.a { border-color:#3f6ea0; color:#8fd0ff; }
+  .mpRoster .row { display:flex; align-items:center; gap:10px; padding:9px 13px; border-radius:var(--r);
+                   background:var(--panel2); border:1px solid var(--line); }
+  .mpRoster .row .dot { width:8px; height:8px; border-radius:50%; background:var(--good); }
+  .mpRoster .row .nm { font-size:13px; color:var(--txt); }
+  .mpRoster .row .tm { margin-left:auto; font-size:9.5px; letter-spacing:1px; padding:3px 10px; border-radius:2px; border:1px solid var(--line2); color:#aab4c6; }
+  .mpRoster .row .tm.a { border-color:#3f6ea0; color:var(--info); }
   .mpRoster .row .tm.e { border-color:#8a4038; color:#ff9a88; }
-  .mpRoster .row .tm.f { border-color:#6a5a2e; color:#e6c860; }
-  .mpRoster .empty { text-align:center; font-size:11.5px; color:#6d7c93; letter-spacing:2px; padding:16px; }
+  .mpRoster .row .tm.f { border-color:var(--acc2); color:var(--acc); }
+  .mpRoster .empty { text-align:center; font-size:11.5px; color:var(--dim); padding:16px; }
   .mpId { display:flex; align-items:center; gap:10px; margin:0 0 14px; padding:10px 12px;
-          background:#0b0f16; border:1px solid #26303f; border-radius:8px; }
-  .mpId span { flex:0 0 auto; font-size:10px; letter-spacing:3px; color:#6d7c93; }
-  .mpId code { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-family:inherit;
-               font-size:15px; letter-spacing:2px; color:#e6c860; }
-  .btn.tiny { margin-top:0; padding:8px 14px; font-size:11px; letter-spacing:2px; }
+          background:var(--panel2); border:1px solid var(--line); border-radius:var(--r); }
+  .mpId span { flex:0 0 auto; font-size:10px; letter-spacing:2px; color:var(--dim); }
+  .mpId code { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis;
+               font-size:14px; color:var(--acc); }
+  .btn.tiny { margin-top:0; padding:8px 14px; font-size:12px; letter-spacing:1px; }
   .mpHitBtn { margin-left:auto; }
   #mpChallenge { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:130;
                  display:flex; align-items:center; gap:14px; width:min(680px,94vw); padding:14px 16px;
-                 background:rgba(10,14,22,.97); border:1px solid #5b9bd5; border-radius:12px;
-                 box-shadow:0 18px 50px rgba(0,0,0,.55); }
+                 background:var(--panel); border:1px solid var(--acc); border-radius:var(--r); }
   #mpChallenge.hidden { display:none; }
-  #mpChallenge b { display:block; font-weight:400; letter-spacing:3px; font-size:12px; color:#e7edf7; }
-  #mpChallenge span { display:block; margin-top:3px; font-size:12px; color:#9eb0c8; }
+  #mpFriendNote { position:fixed; left:50%; bottom:96px; transform:translateX(-50%); z-index:131;
+                 display:flex; align-items:center; gap:14px; width:min(680px,94vw); padding:14px 16px;
+                 background:var(--panel); border:1px solid var(--acc); border-radius:var(--r); }
+  #mpFriendNote.hidden { display:none; }
+  #mpFriendNote b { display:block; font-weight:700; font-family:'Rajdhani',sans-serif; letter-spacing:2px; font-size:13px; color:var(--txt); }
+  #mpFriendNote span { display:block; margin-top:3px; font-size:12px; color:var(--mut); }
+  #mpChallenge b { display:block; font-weight:700; font-family:'Rajdhani',sans-serif; letter-spacing:2px; font-size:13px; color:var(--txt); }
+  #mpChallenge span { display:block; margin-top:3px; font-size:12px; color:var(--mut); }
   #mpChat { position:fixed; left:16px; bottom:78px; z-index:40; display:flex; gap:8px; width:min(420px,72vw); }
   #mpChat.hidden { display:none; }
-  #mpChat input { flex:1; background:rgba(11,15,22,.9); border:1px solid #26303f; border-radius:7px;
-                  color:#e7edf7; font-family:inherit; font-size:13px; padding:9px 12px; outline:none; }
-  #mpChat input:focus { border-color:#3f5a80; }
+  #mpChat input { flex:1; background:var(--panel); border:1px solid var(--line2); border-radius:3px;
+                  color:var(--txt); font-size:13px; padding:9px 12px; outline:none; }
+  #mpChat input:focus { border-color:var(--acc); }
   #mpFeed { position:absolute; top:70px; right:22px; display:flex; flex-direction:column; gap:5px; align-items:flex-end; }
-  #mpFeed .row { padding:5px 11px; border-radius:6px; font-size:11px; letter-spacing:1.5px; color:#cfd6e4;
-                 background:linear-gradient(180deg,rgba(14,18,26,.82),rgba(8,10,16,.86)); border:1px solid rgba(90,110,140,.26); }
-  #mpBadge { position:absolute; top:14px; left:22px; padding:7px 13px; border-radius:9px; font-size:10px; letter-spacing:2px;
-             color:#8fd0ff; background:linear-gradient(180deg,rgba(14,18,26,.82),rgba(8,10,16,.86)); border:1px solid rgba(90,110,140,.26); }
+  #mpPing { position:absolute; top:44px; left:22px; padding:5px 11px; border-radius:3px; font-size:10px; letter-spacing:1px;
+    color:var(--good); background:var(--panel); border:1px solid var(--line); }
+  #mpFeed .row { padding:6px 11px; border-radius:3px; font-size:11px; color:#cfd6e4;
+                 background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--acc); }
+  #mpBadge { position:absolute; top:14px; left:22px; padding:7px 13px; border-radius:3px; font-size:10px; letter-spacing:2px;
+             color:var(--info); background:var(--panel); border:1px solid var(--line); }
+  /* ---------- FRIENDS sidebar ---------- */
+  .mpLayout { display:grid; grid-template-columns:250px 1fr; gap:18px; align-items:start; }
+  .mpSide { background:var(--panel2); border:1px solid var(--line); border-radius:var(--r); padding:12px; }
+  .mpSide h3 { font-size:13px; letter-spacing:2px; font-family:'Rajdhani',sans-serif; font-weight:700; color:var(--txt); margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; }
+  .mpSide h3 .cnt { font-size:10px; color:var(--dim); letter-spacing:1px; }
+  .frRow { display:flex; align-items:center; gap:8px; padding:8px 9px; border:1px solid var(--line); border-radius:3px; margin-bottom:7px; background:var(--panel); }
+  .frRow .dot { width:8px; height:8px; border-radius:50%; background:#4a5468; flex:0 0 auto; }
+  .frRow .dot.on { background:var(--good); }
+  .frRow .dot.fm { background:var(--acc); }
+  .frRow .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; color:var(--txt); }
+  .frRow .st { font-size:9.5px; color:var(--dim); letter-spacing:1px; text-transform:uppercase; }
+  .frRow .st.on { color:var(--good); } .frRow .st.fm { color:var(--acc); }
+  .frAct { display:flex; gap:6px; margin-left:auto; }
+  .frAct .btn { margin-top:0; padding:6px 10px; font-size:11px; }
+  .frEmpty { font-size:11.5px; color:var(--dim); line-height:1.6; padding:6px 2px; }
+  .reqBadge { display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px; padding:0 5px;
+              border-radius:9px; background:var(--acc); color:#141005; font-size:10px; font-weight:700; font-family:'Inter',sans-serif; }
+  @media (max-width:820px) { .mpLayout { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
@@ -356,6 +403,7 @@
   <div class="panel" id="waveWrap"><span class="k">WAVE</span><b id="wave">1</b></div>
   <div id="reloadNote">RELOADING</div>
   <div id="mpBadge" class="hidden">ONLINE</div>
+  <div id="mpPing" class="hidden">PING --</div>
   <div id="mpFeed"></div>
 </div>
 
@@ -376,6 +424,11 @@
 
 <div id="lobby" class="screen hidden">
   <div class="lobbyTop">
+    <button type="button" class="profileBtn" id="profileBtn" title="Profile kholo — naam badlo, UID copy karo">
+      <span class="avatar" id="profileAvatar">P</span>
+      <span><span class="pName" id="profileName">Player</span><span class="pUid" id="profileUid">UID ----------</span></span>
+      <span class="pHint">Profile</span>
+    </button>
     <div class="brand">
       <div class="brandMark">BLACKOUT</div>
       <div class="brandSub">TACTICAL TOP-DOWN OPS</div>
@@ -437,17 +490,43 @@
 <div id="mpScreen" class="screen hidden picker">
   <div class="modalBox wide">
     <h2>MULTIPLAYER</h2>
-    <p class="mpStatus" style="margin-top:-8px">Apna ID friend ko bhejo. Search karke 1v1 bhejo, ya neeche mode chun kar Find Match dabao.</p>
-    <div class="mpRow"><label>NAME</label><input id="mpName" maxlength="16" placeholder="Your name" autocomplete="off" /></div>
-    <div class="mpRow"><label>SERVER</label><input id="mpServer" placeholder="ws://host:port" autocomplete="off" /></div>
-    <div class="mpId"><span>YOUR ID</span><code id="mpPid"></code><button type="button" class="btn ghost tiny" id="mpCopy">Copy</button></div>
-    <div class="mpRow"><label>FRIEND</label><input id="mpQuery" maxlength="40" placeholder="Friend ka ID ya naam" autocomplete="off" /><button type="button" class="btn tiny" id="mpSearch">Search</button></div>
-    <div id="mpHits" class="mpRoster"></div>
-    <div id="mpModes" class="lobbyGrid mode"></div>
-    <div id="mpStatus" class="mpStatus">Offline — server URL daalo aur FIND MATCH dabao.</div>
+    <p class="mpStatus" style="margin-top:-8px">Naam / UID lobby ke profile button se badlega. Yahan sirf display hoga.</p>
+    <div class="mpRow"><label>NAME</label><span id="mpNameShow" style="flex:1;color:var(--txt);font-size:13px">Player</span></div>
+    <div class="mpRow"><label>UID</label><span id="mpUidShow" style="flex:1;color:var(--acc);font-family:'JetBrains Mono',monospace;font-size:13px">----------</span><button type="button" class="btn ghost tiny" id="mpGoProfile">Profile</button></div>
+    <input id="mpServer" type="hidden" />
+    <div class="mpLayout">
+      <aside class="mpSide">
+        <h3>FRIENDS <span class="cnt" id="mpFrCnt">0 online</span></h3>
+        <div id="mpFriends"></div>
+        <h3 style="margin-top:14px">REQUESTS <span id="mpReqCnt"></span></h3>
+        <div id="mpRequests"></div>
+      </aside>
+      <section>
+        <div class="mpRow"><label>ADD FRIEND</label><input id="mpQuery" maxlength="40" placeholder="Friend ka ID ya naam" autocomplete="off" /><button type="button" class="btn tiny" id="mpSearch">Search</button></div>
+        <div id="mpHits" class="mpRoster"></div>
+        <div id="mpModes" class="lobbyGrid mode"></div>
+      </section>
+    </div>
+    <div id="mpStatus" class="mpStatus">Connecting… FIND MATCH dabao.</div>
     <div style="text-align:center">
       <button class="btn primary" id="mpFind">Find Match</button>
       <button class="btn ghost" id="mpClose">Back</button>
+    </div>
+  </div>
+</div>
+
+<div id="profileScreen" class="screen hidden picker">
+  <div class="modalBox profileCard">
+    <h2>PROFILE</h2>
+    <div class="mpRow"><label>NAME</label><input id="pfName" maxlength="16" placeholder="Your name" autocomplete="off" /></div>
+    <div class="row"><span>YOUR UID</span><code id="pfUidShow">----------</code><span class="tm" style="margin-left:auto;font-size:10px;color:var(--dim)">fixed · copy-only</span></div>
+    <p class="hint">UID ekdum **unique** hai aur **change nahi ho sakta** — sirf copy hota hai.
+    Friend ko apni ID bhejne ke liye neeche **Copy UID** dabao. Naam (ID) tum kabhi bhi badal sakte ho.</p>
+    <div id="pfStatus" class="mpStatus"></div>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button type="button" class="btn primary" id="pfSave">Save</button>
+      <button type="button" class="btn" id="pfCopy">Copy UID</button>
+      <button type="button" class="btn ghost" id="pfClose">Close</button>
     </div>
   </div>
 </div>
@@ -465,6 +544,13 @@
   <div><b id="mpChTitle">1v1 CHALLENGE</b><span id="mpChText"></span></div>
   <button type="button" class="btn primary tiny" id="mpChAccept">Accept</button>
   <button type="button" class="btn ghost tiny" id="mpChDecline">Decline</button>
+</div>
+
+<div id="mpFriendNote" class="hidden">
+  <div><b>FRIEND REQUEST</b><span id="mpFnText"></span></div>
+  <button type="button" class="btn primary tiny" id="mpFnAccept">Accept</button>
+  <button type="button" class="btn ghost tiny" id="mpFnDecline">Decline</button>
+  <button type="button" class="btn ghost tiny" id="mpFnClose" aria-label="Close">✕</button>
 </div>
 
 <div id="mpChat" class="hidden">
@@ -515,14 +601,20 @@
 
 <div id="touch" class="hidden">
   <div class="stick" id="moveStick"><i></i></div>
-  <div class="stick" id="aimStick"><i></i></div>
+  <button class="fireBtn" id="fireBtn">FIRE</button>
   <div class="tbtns">
     <button class="tbtn" id="tReload">R</button>
-    <button class="tbtn" id="tLight">F</button>
+    <button class="tbtn" id="tLight">LIGHT</button>
     <button class="tbtn" id="tArmory">ARM</button>
     <button class="tbtn" id="tPause">II</button>
   </div>
 </div>
+
+<div id="rotateHint"><div>
+  <div class="rot"></div>
+  <div style="letter-spacing:3px;font-size:14px;font-weight:700">LANDSCAPE ME KHELO</div>
+  <p style="color:var(--mut);font-size:12px;line-height:1.7;margin-top:10px">Phone ko side me ghumao —<br>joystick + FIRE button wahi sahi dikhega.</p>
+</div></div>
 
 <script>
 (() => {
@@ -1059,12 +1151,25 @@ function isDM() { return isTDM() || isFFA(); }
 let MP = null;                 // active online match
 let nplayers = [];             // remote real players (rendered as characters)
 let mpSendT = 0;               // throttles outgoing state packets
+let mpInterp = [];             // snapshot ring-buffer: remote players yahan se smooth render
+let mpLastSnapAt = 0;          // interpolation delay adapt karne ke liye
+let mpPingMs = 0;              // HUD me dikhne wala ping (ms)
+let mpFriends = [];            // [{pid,name,online,inMatch}]
+let mpIncomingReqs = [];       // [{pid,name,at}] pending friend requests
+let mpKnownPids = {};          // last-known name lookup (search results / notification ke liye)
 const Net = { ws: null, ready: false };
 Net.send = obj => { if (Net.ws && Net.ws.readyState === 1) { try { Net.ws.send(JSON.stringify(obj)); } catch (_) {} } };
-const MP_PID = (() => {
-  try { let p = localStorage.getItem('blackout_pid'); if (!p) { p = 'p' + Math.random().toString(36).slice(2, 10); localStorage.setItem('blackout_pid', p); } return p; }
-  catch (_) { return 'p' + Math.random().toString(36).slice(2, 10); }
+function mpIsValidUid(v) { return typeof v === 'string' && /^[1-9]\d{9}$/.test(v); }
+function mpGenUid() { return String(1000000000 + Math.floor(Math.random() * 9000000000)); } // exactly 10 digits
+let MP_PID = (() => {
+  try {
+    let p = localStorage.getItem('blackout_pid');
+    if (!mpIsValidUid(p)) { p = mpGenUid(); localStorage.setItem('blackout_pid', p); } // purana format auto-migrate
+    return p;
+  } catch (_) { return mpGenUid(); }
 })();
+// UID ekdum unique + fixed hai: ek baar bana, phir kabhi change nahi hoga.
+// Sirf copy ho sakta hai (profile window se). Naam (ID) hi badal sakta hai.
 let MP_NAME = (() => { try { return localStorage.getItem('blackout_name') || ''; } catch (_) { return ''; } })();
 let mpQueueMode = 'duel';
 function mpIsTeam() { return !!(MP && (MP.mode === 'tdm' || MP.mode === 'duel')); }
@@ -1079,7 +1184,7 @@ function mpModeObj() {
   const duel = MP && MP.mode === 'duel';
   return { id: duel ? 'mp-duel' : 'mp-tdm', name: duel ? '1v1 DUEL' : 'TEAM DEATHMATCH', kind:'tdm', tdm:true, pickups:false, allies:0, enemies:0, scoreTarget: (MP && MP.scoreTarget) || (duel ? 10 : 25) };
 }
-function mpNameOf(pid) { if (pid === MP_PID) return MP_NAME || 'You'; const r = MP && MP.roster.find(x => x.pid === pid); return r ? r.name : (pid || '?'); }
+function mpNameOf(pid) { if (pid === MP_PID) return MP_NAME || 'You'; const r = MP && MP.roster.find(x => x.pid === pid); if (r) return r.name; const f = mpFriends.find(x => x.pid === pid); if (f && f.name) return f.name; return mpKnownPids[pid] || (pid || '?'); }
 function mpAliveCount() {
   if (!MP) return 0;
   if (MP.mode === 'br') return nplayers.filter(p => p.alive).length + (P.alive ? 1 : 0);
@@ -1457,7 +1562,7 @@ window.addEventListener('contextmenu', e => e.preventDefault());
 /* ============================================================
    TOUCH CONTROLS  (virtual sticks: left = move, right = aim + fire)
    ============================================================ */
-const touch = { mv: { on: false, x: 0, y: 0 }, aim: { on: false, ang: 0 } };
+const touch = { mv: { on: false, x: 0, y: 0 }, aim: { on: false, ang: 0 }, firing: false, faceAng: null };
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
 
 function bindStick(el, obj, isAim) {
@@ -1474,7 +1579,7 @@ function bindStick(el, obj, isAim) {
       if (l > 6) obj.ang = Math.atan2(dy, dx);
     } else {
       const nx = dx / R, ny = dy / R;
-      if (Math.hypot(nx, ny) > 0.16) { obj.on = true; obj.x = nx; obj.y = ny; }
+      if (Math.hypot(nx, ny) > 0.16) { obj.on = true; obj.x = nx; obj.y = ny; obj.ang = Math.atan2(ny, nx); }
       else reset();
     }
   };
@@ -1535,7 +1640,11 @@ function resetGame() {
   $('touch').classList.toggle('hidden', !isTouch);
   G.camX = P.x; G.camY = P.y;
   G.running = true; G.over = false; G.paused = false;
+  touch.firing = false; touch.faceAng = 0;
+  tryLandscapeFullscreen();
   $('mpBadge').classList.toggle('hidden', !MP);
+  $('mpPing').classList.toggle('hidden', !MP);
+  if (MP) mpInterp = [];
   $('mpChat').classList.toggle('hidden', !MP);
   $('waveWrap').classList.toggle('hidden', !!MP);
   if (MP) {                            // ONLINE: real players only — no AI bots at all
@@ -1627,8 +1736,16 @@ function updatePlayer(dt) {
     P.moving = true; P.phase += dt * 12;
   } else P.moving = false;
 
-  if (touch.aim.on) P.ang = touch.aim.ang;                  // aim stick points where you fire
-  else { const wmx = mouseX + G.camX, wmy = mouseY + G.camY; P.ang = Math.atan2(wmy - P.y, wmx - P.x); }
+  if (isTouch) {
+    // Mobile: jis taraf joystick ghumaya (ya last move direction) — muh, gun aur
+    // flashlight usi taraf. FIRE dabane par bhi facing wahi rehta hai.
+    if (touch.mv.on && touch.mv.ang != null) P.ang = touch.mv.ang;
+    else if (touch.aim.on) P.ang = touch.aim.ang;
+    else if (touch.faceAng != null) P.ang = touch.faceAng;
+    if (touch.mv.on) touch.faceAng = P.ang;
+  } else {
+    const wmx = mouseX + G.camX, wmy = mouseY + G.camY; P.ang = Math.atan2(wmy - P.y, wmx - P.x);
+  }
 
   P.shootCd -= dt; P.kick = Math.max(0, P.kick - dt * 7);
   if (P.reloading > 0) {
@@ -1637,7 +1754,7 @@ function updatePlayer(dt) {
       const need = P.magSize - P.mag; const take = Math.min(need, P.ammo);
       P.mag += take; P.ammo -= take; P.reloading = 0; updateHUD();
     }
-  } else if (mouseDown || touch.aim.on) fire();
+  } else if (mouseDown || touch.firing) fire();
 }
 // Circle vs tile collision with axis separation (walls) plus smooth sliding
 // around solid props, so grazing cover glides you past instead of sticking.
@@ -3282,14 +3399,8 @@ function tick(dt) {
   Snd.listener.x = P.x; Snd.listener.y = P.y;   // keep the audio listener on the player
   if (MP) {
     mpSendT -= dt;
-    if (mpSendT <= 0) { mpSendT = 1 / 15; Net.send({ t: 'state', x: P.x, y: P.y, a: P.ang, hp: P.hp, al: P.alive, w: P.weapon }); }
-    for (const np of nplayers) {                 // smooth remote players toward their last snapshot
-      np.x += (np.tx - np.x) * 0.35; np.y += (np.ty - np.y) * 0.35;
-      np.ang += angleDiff(np.ang, np.tang) * 0.35;
-      np.moving = Math.hypot(np.tx - np.x, np.ty - np.y) > 1;
-      if (np.moving) np.phase += dt * 12;
-      np.hitT = Math.max(0, np.hitT - dt);
-    }
+    if (mpSendT <= 0) { mpSendT = 1 / 30; Net.send({ t: 'state', x: P.x, y: P.y, a: P.ang, hp: P.hp, al: P.alive, w: P.weapon }); }
+    mpRenderRemote(dt);
   }
   if (P.alive) updatePlayer(dt);     // dead (TDM respawn wait): keep the world ticking
   updateBots(dt);
@@ -3313,7 +3424,7 @@ function loop(now) {
 /* ============================================================
    SCREEN FLOW  (splash → lobby → game → armory / over / pause)
    ============================================================ */
-const SCREENS = ['splash', 'lobby', 'modeSel', 'mapSel', 'howto', 'armory', 'overScreen', 'pauseScreen', 'mpScreen', 'mpWait'];
+const SCREENS = ['splash', 'lobby', 'modeSel', 'mapSel', 'howto', 'armory', 'overScreen', 'pauseScreen', 'mpScreen', 'mpWait', 'profileScreen'];
 function showScreen(id) {
   SCREENS.forEach(s => $(s).classList.add('hidden'));
   if (id) $(id).classList.remove('hidden');
@@ -3366,7 +3477,35 @@ function renderLoadout() {
   $('loadoutName').textContent = w.name;
   $('loadoutImg').src = gpngCache[P.weapon] || (gpngCache[P.weapon] = generateGunPNG(w));
 }
+function renderProfile() {
+  const name = MP_NAME || 'Player';
+  $('profileName').textContent = name;
+  $('profileUid').textContent = 'UID ' + MP_PID;
+  $('profileAvatar').textContent = (name.charAt(0) || 'P').toUpperCase();
+  const show = $('pfUidShow'); if (show) show.textContent = MP_PID;
+}
+function pfNote(msg, err) {
+  const st = $('pfStatus'); if (!st) return;
+  st.textContent = msg || '';
+  st.classList.toggle('err', !!err);
+}
+function pfOpen() {
+  $('pfName').value = MP_NAME || '';
+  pfNote('');
+  renderProfile();
+  showScreen('profileScreen');
+}
+function pfSave() {   // sirf naam (ID) badlega — UID fixed hai, connection usi UID par rehta hai
+  const name = ($('pfName').value || '').trim().slice(0, 16) || 'Player';
+  MP_NAME = name;
+  try { localStorage.setItem('blackout_name', name); } catch (_) {}
+  if (Net.ws && Net.ws.readyState === 1) Net.send({ t: 'hello', pid: MP_PID, name });
+  renderProfile();
+  pfNote('Profile save ho gaya.');
+  setTimeout(() => showLobby(), 350);
+}
 function renderLobby() {
+  renderProfile();
   ensureMapFits();
   const m = MODES[selectedMode], mp = MAPS[selectedMap];
   $('modeVal').textContent = m.name;
@@ -3378,7 +3517,7 @@ function renderLobby() {
   renderLoadout();
   $('lobbyCredits').textContent = G.credits;
 }
-function startGame() { MP = null; nplayers = []; Snd.init(); showScreen(null); resetGame(); }
+function startGame() { MP = null; nplayers = []; mpInterp = []; const _p = $('mpPing'); if (_p) _p.classList.add('hidden'); Snd.init(); showScreen(null); resetGame(); }
 
 /* ============================================================
    MULTIPLAYER — connection, matchmaking flow, message handling
@@ -3387,9 +3526,11 @@ function mpDefaultServer() {
   if (location.protocol === 'file:') return 'ws://localhost:8080';
   return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
 }
-function mpSaveName() {
-  MP_NAME = ($('mpName').value || '').trim().slice(0, 16) || 'Player';
-  try { localStorage.setItem('blackout_name', MP_NAME); } catch (_) {}
+function mpSaveName() {   // naam ab sirf profile window se badlega; yahan sirf sync/display
+  if (!MP_NAME) MP_NAME = 'Player';
+  const n = $('mpNameShow'); if (n) n.textContent = MP_NAME;
+  const u = $('mpUidShow'); if (u) u.textContent = MP_PID;
+  renderProfile();
 }
 function mpNote(msg, err) {
   const st = $('mpStatus');
@@ -3398,14 +3539,13 @@ function mpNote(msg, err) {
   if (!$('mpWait').classList.contains('hidden')) $('mpWaitSub').textContent = msg;
 }
 function mpOpen() {
-  $('mpName').value = MP_NAME || '';
-  $('mpPid').textContent = MP_PID;
   try { $('mpServer').value = localStorage.getItem('blackout_server') || mpDefaultServer(); } catch (_) { $('mpServer').value = mpDefaultServer(); }
   buildMpModes();
+  mpRenderFriends();
   mpNote('Online ho rahe hain, taaki friend tumhe dhoond sake…');
   showScreen('mpScreen');
   mpSaveName();
-  mpConnect(() => mpNote('Online. ID copy karo, friend search karo, ya Find Match dabao.'));
+  mpConnect(() => mpNote('Online. Friend search karo, ya Find Match dabao.'));
 }
 function buildMpModes() {
   const modes = [
@@ -3434,23 +3574,24 @@ function mpConnect(onReady) {
   try { localStorage.setItem('blackout_server', url); } catch (_) {}
   Net.ready = false;
   try { Net.ws = new WebSocket(url); }
-  catch (e) { mpNote('Server URL galat hai: ' + url, true); Net.pending = []; return; }
+  catch (e) { mpNote('Server se connect nahi ho paya. Dobara try karo.', true); Net.pending = []; return; }
   const ws = Net.ws;
-  mpNote('Connecting to ' + url + ' …');
+  mpNote('Connecting…');
   ws.onopen = () => {
     if (Net.ws !== ws) return;
     Net.send({ t: 'hello', pid: MP_PID, name: MP_NAME });
+    Net.send({ t: 'getFriends' });
     const q = (Net.pending || []).splice(0);
     q.forEach(fn => fn());
   };
   ws.onmessage = ev => { if (Net.ws !== ws) return; let m; try { m = JSON.parse(ev.data); } catch (_) { return; } mpOnMessage(m); };
-  ws.onerror = () => { if (Net.ws === ws) mpNote('Server se connect nahi ho paya. URL/port check karo.', true); };
+  ws.onerror = () => { if (Net.ws === ws) mpNote('Server se connect nahi ho paya. Internet check karke dobara try karo.', true); };
   ws.onclose = () => {
     if (Net.ws !== ws) return;
     Net.ready = false;
     Net.pending = [];
     if (MP) {
-      MP = null; nplayers = [];
+      MP = null; nplayers = []; mpInterp = []; $('mpPing').classList.add('hidden');
       G.running = false; G.over = true;
       $('mpChat').classList.add('hidden');
       $('overTitle').textContent = 'DISCONNECTED'; $('overTitle').style.color = '#c04a3a';
@@ -3491,12 +3632,13 @@ function mpShowHits(hits) {
   const box = $('mpHits');
   box.innerHTML = '';
   const list = (hits || []).filter(h => h.pid !== MP_PID);
+  list.forEach(h => { if (h.name) mpKnownPids[h.pid] = h.name; });
   if (!list.length) {
-    box.innerHTML = '<div class="empty">Koi player nahi mila. Friend ka Multiplayer screen khula hona chahiye.</div>';
-    mpNote('Koi player nahi mila. Dono ek hi server par online hon.', true);
+    box.innerHTML = '<div class="empty">Koi player nahi mila. Sahi Player ID daalo — friend apni ID copy karke bhejega.</div>';
+    mpNote('Koi player nahi mila. Sahi Player ID daalo.', true);
     return;
   }
-  mpNote('Player mil gaya. 1v1 dabao.');
+  mpNote('Player mil gaya. Friend banane ke liye “+ Friend” dabao.');
   list.forEach(h => {
     const row = document.createElement('div');
     row.className = 'row';
@@ -3505,17 +3647,101 @@ function mpShowHits(hits) {
     const nm = document.createElement('span'); nm.className = 'nm';
     nm.textContent = (h.name || 'Player') + '  ·  ' + h.pid;
     row.appendChild(dot); row.appendChild(nm);
-    if (h.online) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'btn primary tiny mpHitBtn'; b.textContent = '1v1';
-      b.onclick = () => mpChallenge(h.pid);
-      row.appendChild(b);
+    const isFriend = mpFriends.some(f => f.pid === h.pid);
+    const hasReq = mpIncomingReqs.some(r => r.pid === h.pid);
+    if (isFriend) {
+      const sp = document.createElement('span'); sp.className = 'tm'; sp.textContent = 'FRIEND';
+      row.appendChild(sp);
+    } else if (hasReq) {
+      row.appendChild(frBtn('Requested', true));
     } else {
-      const off = document.createElement('span'); off.className = 'tm'; off.textContent = 'OFFLINE';
-      row.appendChild(off);
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn primary tiny mpHitBtn'; b.textContent = '+ Friend';
+      b.onclick = () => mpSendFriendRequest(h.pid);
+      row.appendChild(b);
+    }
+    if (h.online) {
+      const c = document.createElement('button');
+      c.type = 'button'; c.className = 'btn tiny mpHitBtn'; c.textContent = '1v1 Challenge';
+      c.onclick = () => mpChallenge(h.pid);
+      row.appendChild(c);
     }
     box.appendChild(row);
   });
+}
+function frBtn(label, disabled, primary) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn tiny' + (primary ? ' primary' : ' ghost');
+  b.textContent = label; b.disabled = !!disabled;
+  return b;
+}
+function mpSendFriendRequest(pid) {
+  mpSaveName();
+  mpConnect(() => Net.send({ t: 'friendRequest', to: pid }));
+}
+function mpRenderFriends() {
+  const on = mpFriends.filter(f => f.online).length;
+  $('mpFrCnt').textContent = on + ' online';
+  const box = $('mpFriends'); box.innerHTML = '';
+  const sorted = [...mpFriends].sort((a, b) =>
+    (b.online - a.online) || (a.name || '').localeCompare(b.name || ''));
+  if (!sorted.length) {
+    box.innerHTML = '<div class="frEmpty">Abhi koi friend nahi hai.<br>Upar ID search karke “+ Friend” dabao.</div>';
+  }
+  sorted.forEach(f => {
+    const row = document.createElement('div'); row.className = 'frRow';
+    const dot = document.createElement('span');
+    dot.className = 'dot' + (f.inMatch ? ' fm' : f.online ? ' on' : '');
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name || f.pid;
+    nm.title = f.pid;
+    const st = document.createElement('span');
+    st.className = 'st' + (f.inMatch ? ' fm' : f.online ? ' on' : '');
+    st.textContent = f.inMatch ? 'In match' : f.online ? 'Online' : 'Offline';
+    row.appendChild(dot); row.appendChild(nm); row.appendChild(st);
+    const act = document.createElement('div'); act.className = 'frAct';
+    if (f.online && !f.inMatch) {
+      const b = frBtn('1v1', false, true); b.onclick = () => mpChallenge(f.pid); act.appendChild(b);
+    }
+    const rm = frBtn('✕', false); rm.title = 'Remove friend';
+    rm.onclick = () => { if (confirm((f.name || 'Player') + ' ko friend list se hata dein?')) Net.send({ t: 'removeFriend', pid: f.pid }); };
+    act.appendChild(rm);
+    row.appendChild(act);
+    box.appendChild(row);
+  });
+  // Requests section
+  const rb = $('mpRequests'); rb.innerHTML = '';
+  const cnt = $('mpReqCnt');
+  cnt.innerHTML = mpIncomingReqs.length ? '<span class="reqBadge">' + mpIncomingReqs.length + '</span>' : '';
+  if (!mpIncomingReqs.length) rb.innerHTML = '<div class="frEmpty">Koi pending request nahi.</div>';
+  mpIncomingReqs.forEach(r => {
+    const row = document.createElement('div'); row.className = 'frRow';
+    const nm = document.createElement('span'); nm.className = 'nm';
+    nm.textContent = (r.name || 'Player'); nm.title = r.pid;
+    const act = document.createElement('div'); act.className = 'frAct';
+    const a = frBtn('Accept', false, true); a.onclick = () => mpAcceptFriend(r.pid); act.appendChild(a);
+    const d = frBtn('Decline', false); d.onclick = () => mpDeclineFriend(r.pid); act.appendChild(d);
+    row.appendChild(nm); row.appendChild(act);
+    rb.appendChild(row);
+  });
+}
+function mpAcceptFriend(pid) {
+  Net.send({ t: 'acceptFriend', from: pid });
+  const note = $('mpFriendNote');
+  if (!note.classList.contains('hidden') && !$('mpFriendNote').dataset.from) { /* noop */ }
+  $('mpFriendNote').classList.add('hidden');
+}
+function mpDeclineFriend(pid) {
+  Net.send({ t: 'declineFriend', from: pid });
+  $('mpFriendNote').classList.add('hidden');
+}
+function mpShowFriendNote(m) {
+  if (m.fromName) mpKnownPids[m.from] = m.fromName;
+  $('mpFnText').textContent = (m.fromName || 'Player') + ' (' + (m.from || '') + ') ne tumhe friend request bheji hai.';
+  const note = $('mpFriendNote');
+  note.dataset.from = m.from || '';
+  note.classList.remove('hidden');
+  if (!mpIncomingReqs.some(r => r.pid === m.from)) mpIncomingReqs.push({ pid: m.from, name: m.fromName, at: Date.now() });
+  mpRenderFriends();
 }
 function mpShowChallenge(m) {
   const label = m.mode === 'br' ? 'Battle Royale' : (m.mode === 'tdm' ? 'Team Deathmatch' : '1v1');
@@ -3531,11 +3757,16 @@ function mpDecline() {
   $('mpChallenge').classList.add('hidden');
   Net.send({ t: 'decline' });
 }
-function mpCopyId() {
+function mpCopyId() {   // sirf profile window se copy hota hai
   const id = MP_PID;
-  const done = () => mpNote('ID copy ho gayi: ' + id);
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(id).then(done).catch(() => mpNote('ID: ' + id));
-  else mpNote('ID: ' + id);
+  const btn = $('pfCopy');
+  const done = () => {
+    if (btn) { const old = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(() => { btn.textContent = old; }, 1500); }
+    pfNote('UID copy ho gayi: ' + id);
+  };
+  const fail = () => pfNote('UID: ' + id);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(id).then(done).catch(fail);
+  else fail();
 }
 function mpSendChat() {
   const input = $('mpChatInput');
@@ -3548,10 +3779,11 @@ function mpCancel() { Net.send({ t: 'cancel' }); showScreen('mpScreen'); }
 function mpLeave() {
   Net.send({ t: 'cancel' });
   if (Net.ws) { try { Net.ws.close(); } catch (_) {} Net.ws = null; }
-  Net.ready = false; MP = null; nplayers = [];
+  Net.ready = false; MP = null; nplayers = []; mpInterp = []; $('mpPing').classList.add('hidden');
   $('mpFeed').innerHTML = '';
   $('mpChat').classList.add('hidden');
   $('mpChallenge').classList.add('hidden');
+  $('mpFriendNote').classList.add('hidden');
 }
 function mpShowWait(m) {
   $('mpWaitSub').textContent = m.count + ' / ' + m.need + ' players connected  ·  ' + (m.count < m.min ? (m.min - m.count) + ' more needed' : 'starting soon…');
@@ -3582,9 +3814,48 @@ function mpOnMessage(m) {
     case 'notice': mpNote(m.msg); break;
     case 'searchResult': mpShowHits(m.hits); break;
     case 'challenged': mpShowChallenge(m); break;
+    case 'friends': {
+      mpFriends = m.friends || [];
+      mpIncomingReqs = m.incoming || [];
+      mpFriends.forEach(f => { if (f.name) mpKnownPids[f.pid] = f.name; });
+      mpIncomingReqs.forEach(r => { if (r.name) mpKnownPids[r.pid] = r.name; });
+      mpRenderFriends();
+      if (mpIncomingReqs.length && $('mpScreen').classList.contains('hidden') && !MP) {
+        const r = mpIncomingReqs[mpIncomingReqs.length - 1];
+        mpShowFriendNote({ from: r.pid, fromName: r.name });
+      }
+      break;
+    }
+    case 'friendRequest': mpShowFriendNote(m); break;
+    case 'friendPresence': {
+      const f = mpFriends.find(x => x.pid === m.pid);
+      if (f) { f.online = m.online; f.inMatch = m.inMatch; if (m.name) f.name = m.name; }
+      else if (m.online) { mpFriends.push({ pid: m.pid, name: m.name, online: true, inMatch: m.inMatch }); }
+      if (m.name) mpKnownPids[m.pid] = m.name;
+      mpRenderFriends();
+      break;
+    }
     case 'matchEnd': mpEnd(m); break;
+    case 'pong': {
+      if (m.ts) {
+        mpPingMs = Math.round(performance.now() - m.ts);
+        const el = $('mpPing');
+        if (el && MP) {
+          el.textContent = 'PING ' + mpPingMs + 'ms';
+          el.style.color = mpPingMs < 80 ? '#9fdc8a' : (mpPingMs < 180 ? '#e8c96a' : '#e07a6a');
+        }
+      }
+      break;
+    }
   }
 }
+// Ping har 2s me bhejo (state se alag — measure na ho to pata nahi chalega).
+setInterval(() => {
+  if (MP && Net.ws && Net.ws.readyState === 1) Net.send({ t: 'ping', ts: performance.now() });
+  const el = $('mpPing');
+  if (el && MP) el.classList.remove('hidden');
+  else if (el) el.classList.add('hidden');
+}, 2000);
 function mpStart(m) {
   $('mpChallenge').classList.add('hidden');
   MP = { mode: m.mode, team: m.team, mapId: m.mapId, seed: m.seed, spawnIndex: m.spawnIndex,
@@ -3600,22 +3871,71 @@ function mpStart(m) {
 }
 function mpApplySnap(m) {
   if (!MP) return;
+  const t = performance.now();
+  const gap = mpLastSnapAt ? (t - mpLastSnapAt) : 50;
+  mpLastSnapAt = t;
+  // Adaptive interp delay: aam taur par 2 snapshots (~100ms) pehle wali position
+  // render karo — jitter ke liye buffer, teleport ke liye nahi. Slow net par 200ms cap.
+  MP.interpMs = Math.min(200, Math.max(80, (MP.interpMs || 100) * 0.7 + Math.min(200, gap) * 0.3));
+  // Naya snapshot buffer me daalo; purane render-frame se peeche wale gira do.
+  mpInterp.push({ t, players: m.players });
+  if (mpInterp.length > 12) mpInterp.splice(0, mpInterp.length - 12);
   if (m.score) {
     G.teamScore = m.score[MP.team] || 0;
     G.foeScore = m.score[MP.team === 'a' ? 'e' : 'a'] || 0;
   }
-  const seen = new Set();
+  // hp/alive/team/w instant update (epsilon snapshots inhe alag se bhejte hain)
   for (const s of m.players) {
-    if (s.pid === MP_PID) continue;
-    seen.add(s.pid);
     let np = nplayers.find(p => p.pid === s.pid);
     if (!np) {
-      np = { pid: s.pid, x: s.x, y: s.y, tx: s.x, ty: s.y, ang: s.a, tang: s.a, hp: s.hp, alive: s.al, team: s.team, phase: 0, moving: false, hitT: 0, w: s.w, name: mpNameOf(s.pid) };
+      np = { pid: s.pid, x: s.x, y: s.y, tx: s.x, ty: s.y, ang: s.a, tang: s.a, hp: s.hp, alive: s.al, team: s.team, phase: 0, moving: false, hitT: 0, w: s.w, name: mpNameOf(s.pid), hist: [] };
       nplayers.push(np);
     }
-    np.tx = s.x; np.ty = s.y; np.tang = s.a; np.hp = s.hp; np.alive = s.al; np.team = s.team;
+    np.hp = s.hp; np.alive = s.al; np.team = s.team; np.w = s.w;
+    if (s.pid !== MP_PID) { np.tx = s.x; np.ty = s.y; np.tang = s.a; }
   }
-  nplayers = nplayers.filter(p => seen.has(p.pid));
+}
+function mpRenderRemote(dt) {
+  if (!MP) return;
+  const rt = performance.now() - (MP.interpMs || 100);
+  // Buffer ko render-time tak aage badhao; jo entries render-time se peeche hain
+  // unhe hata do (sirf ek rakho bracketing ke liye).
+  while (mpInterp.length > 2 && mpInterp[1].t <= rt) mpInterp.shift();
+  const a = mpInterp[0], b = mpInterp.length > 1 ? mpInterp[1] : mpInterp[0];
+  const span = a && b && b.t > a.t ? (b.t - a.t) : 1;
+  const f = a && b ? Math.min(1, Math.max(0, (rt - a.t) / span)) : 0;
+  const lookup = entry => { const o = {}; if (entry) for (const p of entry.players) o[p.pid] = p; return o; };
+  const A = lookup(a), B = lookup(b);
+  for (const np of nplayers) {
+    const pa = A[np.pid], pb = B[np.pid];
+    if (pb) {
+      if (pa) {
+        np.x = pa.x + (pb.x - pa.x) * f; np.y = pa.y + (pb.y - pa.y) * f;
+        np.ang = pa.a + angleDiff(pa.a, pb.a) * f;
+      } else { np.x = pb.x; np.y = pb.y; np.ang = pb.a; }
+      np.tx = pb.x; np.ty = pb.y; np.tang = pb.a;
+      // Dead-reckoning: agar naye snaps ruk gaye (packet loss / epsilon), last
+      // velocity se thodi der aage badho — warna opponent atak jayega.
+      if (np._lx != null) {
+        const dtb = Math.max(1, (b.t - a?.t || 50) / 1000);
+        np.vx = (pb.x - np._lx) / dtb; np.vy = (pb.y - np._ly) / dtb;
+      }
+      np._lx = pb.x; np._ly = pb.y;
+    } else if (np._lx != null && (np.vx || np.vy)) {
+      const cap = 0.25; // sirf 250ms tak extrapolate
+      const el = Math.min(cap, dt);
+      np.x += np.vx * el; np.y += np.vy * el; np.tx = np.x; np.ty = np.y;
+    }
+    np.moving = pa || pb ? Math.hypot((pb ? pb.x : np.tx) - np.x, (pb ? pb.y : np.ty) - np.y) > 2 : false;
+    if (!np.moving && (np.vx || np.vy) && !pb) np.moving = true;
+    if (np.moving) np.phase += dt * 12;
+    np.hitT = Math.max(0, np.hitT - dt);
+  }
+  // Jo player ab snapshots me nahi (disconnect hold), use buffer se hata do.
+  const alive = new Set();
+  for (const e of mpInterp) for (const p of e.players) alive.add(p.pid);
+  // Roster-based cleanup: sirf tab hatao jab 20s hold purana ho chuka ho —
+  // yahan sirf interp purge, nplayers roster update par saaf hota hai.
 }
 function mpHurt(m) {
   if (m.hx != null) addParticles(m.hx, m.hy, 6, '#c02020', 3, 170, 0.35);
@@ -3662,7 +3982,7 @@ function mpEnd(m) {
   }
   $('overTitle').style.color = win ? '#e6c860' : '#c04a3a';
   $('mpChat').classList.add('hidden');
-  MP = null; nplayers = []; $('mpBadge').classList.add('hidden');
+  MP = null; nplayers = []; mpInterp = []; $('mpBadge').classList.add('hidden'); $('mpPing').classList.add('hidden');
   showScreen('overScreen');
 }
 
@@ -3683,9 +4003,16 @@ $('mpClose').onclick     = () => showScreen('lobby');
 $('mpFind').onclick      = mpFind;
 $('mpCancel').onclick    = mpCancel;
 $('mpSearch').onclick    = mpSearch;
-$('mpCopy').onclick      = mpCopyId;
+$('profileBtn').onclick  = pfOpen;
+$('mpGoProfile').onclick = pfOpen;
+$('pfSave').onclick      = pfSave;
+$('pfCopy').onclick      = mpCopyId;
+$('pfClose').onclick     = () => showLobby();
 $('mpChAccept').onclick  = mpAccept;
 $('mpChDecline').onclick = mpDecline;
+$('mpFnAccept').onclick  = () => mpAcceptFriend($('mpFriendNote').dataset.from || '');
+$('mpFnDecline').onclick = () => mpDeclineFriend($('mpFriendNote').dataset.from || '');
+$('mpFnClose').onclick   = () => $('mpFriendNote').classList.add('hidden');
 $('mpChatSend').onclick  = mpSendChat;
 $('mpQuery').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mpSearch(); } });
 $('mpChatInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mpSendChat(); } });
@@ -3698,11 +4025,40 @@ $('modeSelClose').onclick = () => { renderLobby(); showScreen('lobby'); };
 $('mapSelClose').onclick  = () => { renderLobby(); showScreen('lobby'); };
 // virtual sticks + touch buttons (only active on touch devices)
 bindStick($('moveStick'), touch.mv, false);
-bindStick($('aimStick'), touch.aim, true);
+// FIRE button (right side): dabaye rakho to auto-fire, chhodo to band.
+(() => {
+  const fb = $('fireBtn'); if (!fb) return;
+  const on = e => { e.preventDefault(); touch.firing = true; fb.classList.add('on'); };
+  const off = e => { if (e) e.preventDefault(); touch.firing = false; fb.classList.remove('on'); };
+  fb.addEventListener('touchstart', on, { passive: false });
+  fb.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  fb.addEventListener('touchend', off, { passive: false });
+  fb.addEventListener('touchcancel', off, { passive: false });
+  fb.addEventListener('mousedown', on); fb.addEventListener('mouseup', off); fb.addEventListener('mouseleave', off);
+})();
 tbtn('tReload', () => { if (G.running) startReload(); });
 tbtn('tLight',  () => { if (G.running) toggleLight(); });
 tbtn('tArmory', () => { if (G.running) toggleArmory(); });
 tbtn('tPause',  () => { if (G.running) togglePause(); });
+
+// ---- Mobile landscape: match shuru hote hi fullscreen + landscape lock try karo.
+// Android Chrome me user gesture ke baad hi allow hota hai, isliye har jagah
+// try/catch — iPhone Safari me ye silently fail hoga, rotate hint kaam karega.
+function tryLandscapeFullscreen() {
+  if (!isTouch) return;
+  const portrait = window.innerHeight > window.innerWidth;
+  const hint = $('rotateHint');
+  if (hint) hint.classList.toggle('show', portrait && G.running);
+  try {
+    const el = document.documentElement;
+    if (document.fullscreenElement) { /* pehle se fullscreen */ }
+    else if (el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    const so = screen.orientation;
+    if (so && so.lock && document.fullscreenElement) so.lock('landscape').catch(() => {});
+  } catch (_) {}
+}
+window.addEventListener('orientationchange', () => setTimeout(tryLandscapeFullscreen, 250));
+window.addEventListener('resize', () => { const h = $('rotateHint'); if (h) h.classList.toggle('show', window.innerHeight > window.innerWidth && (G.running || MP)); });
 
 resize();
 genMap();

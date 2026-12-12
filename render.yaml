@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: blackout-mp
+    runtime: docker
+    dockerfilePath: ./mp-server/Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MP_SNAP_MS
+        value: "50"
