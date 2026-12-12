@@ -11,4 +11,4 @@ services:
       - key: NODE_ENV
         value: production
       - key: MP_SNAP_MS
-        value: "50"
+        value: "20"

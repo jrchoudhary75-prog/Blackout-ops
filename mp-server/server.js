@@ -31,7 +31,7 @@ const BR_FILL_MS  = num(process.env.MP_BR_FILL_MS, 18000);
 const TDM_SCORE   = 25;
 const DUEL_SCORE  = 10;      // short target so a 1v1 test match ends quickly
 const RESPAWN_MS  = 3000;
-const SNAP_MS     = num(process.env.MP_SNAP_MS, 50);   // 20Hz snapshots; client 30Hz state bhejta hai
+const SNAP_MS     = Math.max(16, num(process.env.MP_SNAP_MS, 20));   // default 20ms = 50Hz snapshots (ping < 50ms target)
 const REJOIN_MS   = 20000;
 const HIT_SLACK   = 180;     // hit marker must land near the victim's last position
 const HIT_REACH   = 9000;    // snipers cover a full battle-royale map
@@ -64,6 +64,7 @@ let nextId = 1;
 const queues = { tdm: [], br: [], duel: [] };
 const queueTimer = { tdm: null, br: null, duel: null };
 const rooms = new Map();
+const lobbies = new Map();     // pre-match lobby: invite -> chat + mode select -> host match start karta hai
 const directory = new Map();   // pid -> { name, online, ws, client }
 // ---- Friends system (in-memory; server restart par reset) ----
 const friendsOf = new Map();      // pid -> Set<friendPid>
@@ -104,7 +105,7 @@ const send = (ws, obj) => { if (ws && ws.readyState === 1) { try { ws.send(JSON.
 // Broadcast ek hi string sabko (pehle har client ke liye alag stringify hota tha).
 // Slow client par purane snapshots queue nahi hote — naya packet bufferedBytes
 // zyada hone par skip, taaki lag dheere-dheere badhta na jaye.
-const BACKLOG_MAX = 64 * 1024;
+const BACKLOG_MAX = 16 * 1024;   // 16KB upar backlog = purana snapshot, drop karo (lag spike nahi)
 function broadcast(room, obj, live) {
   const s = JSON.stringify(obj);
   for (const rc of room.clients) {
@@ -142,9 +143,113 @@ function armTimer(mode) {
   }, fillMs(mode));
 }
 
+// ---------- Pre-match lobby (chat + mode select, host start) ----------
+function lobbyMembers(lob) {
+  return lob.members.map(pid => {
+    const info = directory.get(pid);
+    const c = info && info.client;
+    return { pid, name: (c && c.name) || (info && info.name) || 'Player',
+             online: !!(info && info.online), inMatch: !!(c && c.room && !c.room.over) };
+  });
+}
+function pushLobby(lob, event) {
+  const msg = { t: 'lobby', lobbyId: lob.id, mode: lob.mode, host: lob.host, members: lobbyMembers(lob), event: event || null };
+  for (const pid of lob.members) {
+    const info = directory.get(pid);
+    if (info && info.online && info.client) send(info.client.ws, msg);
+  }
+}
+function destroyLobby(lob, silent) {
+  if (!lob) return;
+  lobbies.delete(lob.id);
+  for (const pid of lob.members) {
+    const info = directory.get(pid);
+    if (info && info.client && info.client.lobbyId === lob.id) {
+      info.client.lobbyId = null;
+      if (!silent && info.online) send(info.client.ws, { t: 'lobbyClosed' });
+    }
+  }
+}
+function createLobby(hostClient) {
+  let lob = { id: uid(), host: hostClient.pid, mode: 'duel', members: [hostClient.pid] };
+  lobbies.set(lob.id, lob);
+  hostClient.lobbyId = lob.id;
+  return lob;
+}
+function joinLobby(client, lob) {
+  leaveCurrentLobby(client, true);
+  leaveQueue(client, true);
+  if (!lob.members.includes(client.pid)) lob.members.push(client.pid);
+  client.lobbyId = lob.id;
+  pushLobby(lob, 'joined');
+}
+function leaveCurrentLobby(client, silent) {
+  if (!client.lobbyId) return;
+  const lob = lobbies.get(client.lobbyId);
+  client.lobbyId = null;
+  if (!lob) return;
+  lob.members = lob.members.filter(p => p !== client.pid);
+  if (lob.host === client.pid && lob.members.length) lob.host = lob.members[0];  // host gaya to next member host
+  if (!lob.members.length) { destroyLobby(lob, true); return; }
+  pushLobby(lob, 'left');
+}
+function onLobbyChat(client, m) {
+  if (!client.pid || !client.lobbyId) return;
+  const lob = lobbies.get(client.lobbyId);
+  if (!lob || !lob.members.includes(client.pid)) return;
+  const msgText = String(m.msg || '').trim().slice(0, 140);
+  if (!msgText) return;
+  const msg = { t: 'lobbyChat', pid: client.pid, name: client.name, msg: msgText };
+  for (const pid of lob.members) {
+    const info = directory.get(pid);
+    if (info && info.online && info.client) send(info.client.ws, msg);
+  }
+}
+function onLobbyMode(client, m) {
+  if (!client.pid || !client.lobbyId) return;
+  const lob = lobbies.get(client.lobbyId);
+  if (!lob) return;
+  lob.mode = parseMode(m.mode);   // koi bhi member mode suggest kar sakta hai; host Start dabata hai
+  pushLobby(lob, 'mode');
+}
+function onLobbyStart(client) {
+  if (!client.pid || !client.lobbyId) return;
+  const lob = lobbies.get(client.lobbyId);
+  if (!lob) return;
+  if (lob.host !== client.pid) { send(client.ws, { t: 'notice', msg: 'Sirf lobby host match start kar sakta hai.' }); return; }
+  const present = lob.members.map(pid => { const i = directory.get(pid); return i && i.online ? i.client : null; }).filter(Boolean)
+    .filter(c => !(c.room && !c.room.over));
+  if (present.length < 2) { send(client.ws, { t: 'notice', msg: 'Match ke liye dono players ka lobby me hona zaroori hai.' }); return; }
+  const mode = lob.mode || 'duel';
+  const members = [...lob.members];
+  // Lobby khatm — members match me ja rahe hain
+  for (const pid of members) {
+    const info = directory.get(pid);
+    if (info && info.client && info.client.lobbyId === lob.id) info.client.lobbyId = null;
+  }
+  lobbies.delete(lob.id);
+  for (const c of present) leaveQueue(c, true);
+  startMatchWith(present, mode);
+}
+function onLobbyLeave(client) {
+  leaveCurrentLobby(client, false);
+  send(client.ws, { t: 'lobbyClosed' });
+}
+// Voice signaling: sirf match room ke andar members ke beech relay (password nahi, ekdum chhota packet)
+function onVoiceSignal(client, m) {
+  if (!client.pid) return;
+  const room = client.room && !client.room.over ? client.room : null;
+  if (!room) return;
+  const to = String(m.to || '');
+  const target = room.clients.find(rc => rc.pid === to && !rc.hold && rc.c);
+  if (!target || to === client.pid) return;
+  send(target.c.ws, { t: 'voiceSignal', from: client.pid, kind: String(m.kind || 'offer').slice(0, 16), data: m.data });
+}
+
 function enqueue(client, mode) {
   if (!client.pid) { send(client.ws, { t: 'notice', msg: 'Pehle connection ready hone do.' }); return; }
   if (client.room && !client.room.over) { send(client.ws, { t: 'notice', msg: 'Pehle se ek match mein ho.' }); return; }
+  leaveCurrentLobby(client, true);
   leaveQueue(client, true);
   client.queuedMode = mode;
   queues[mode].push(client);
@@ -235,7 +340,15 @@ function broadcastSnapshot(room) {
   const key = room.score.a + ':' + room.score.e;
   if (!players.length && room._scoreKey === key) return;
   room._scoreKey = key;
-  broadcast(room, { t: 'snap', players, score: room.score }, true);
+  // Per-client snapshot: har player ko sirf DUSRON ka state milta hai.
+  // (Pehle sabko sabka state milta tha — apna hi state wapas aane se client par
+  //  "clone" dikhta tha, aur bandwidth bhi waste hota tha.)
+  for (const rc of room.clients) {
+    if (!rc.c || !rc.c.ws || rc.c.ws.readyState !== 1) continue;
+    const others = players.filter(p => p.pid !== rc.pid);
+    if (rc.c.ws.bufferedAmount > BACKLOG_MAX) continue;
+    send(rc.c.ws, { t: 'snap', players: others, score: room.score });
+  }
 }
 
 function roomOf(client) { return client.room && !client.room.over ? client.room : null; }
@@ -376,11 +489,18 @@ function onChallenge(client, m) {
   if (target.client.room && !target.client.room.over) { send(client.ws, { t: 'notice', msg: 'Wo player pehle se match mein hai.' }); return; }
   const mode = parseMode(m.mode);
   target.client.incoming = { from: client.pid, fromName: client.name, mode, at: now() };
+  // Invite bhejne wala apni lobby me wait karega — accept karte hi dusra player usi lobby me aayega
+  let lob = client.lobbyId ? lobbies.get(client.lobbyId) : null;
+  if (!lob) lob = createLobby(client);
+  lob.mode = mode;
+  pushLobby(lob, 'invited');
   send(target.ws, { t: 'challenged', from: client.pid, fromName: client.name, mode });
   send(client.ws, { t: 'notice', msg: 'Challenge bheja gaya.' });
 }
 
 function onAccept(client) {
+  // Accept = sidha match nahi. Pehle dono ek pre-match lobby me milte hain —
+  // wahan chat + mode select hoga, host Start dabayega tabhi match shuru hoga.
   const inc = client.incoming;
   client.incoming = null;
   if (!inc) return;
@@ -390,9 +510,10 @@ function onAccept(client) {
   if ((client.room && !client.room.over) || (from.room && !from.room.over)) {
     send(client.ws, { t: 'notice', msg: 'Dono ka free hona zaroori hai.' }); return;
   }
-  leaveQueue(client, true);
-  leaveQueue(from, true);
-  startMatchWith([from, client], parseMode(inc.mode));
+  let lob = from.lobbyId ? lobbies.get(from.lobbyId) : null;
+  if (!lob) { lob = createLobby(from); }
+  lob.mode = parseMode(inc.mode);
+  joinLobby(client, lob);
 }
 
 function onDecline(client) {
@@ -504,7 +625,7 @@ wss.on('connection', ws => {
   // Nagle OFF: chhote packets ko 40ms (kuch OS par 200ms) rokna = seedha lag.
   // Sabse bada ping fix yahi hai. Socket keepalive dead peers jaldi pakadta hai.
   try { ws._socket.setNoDelay(true); ws._socket.setKeepAlive(true, 10000); } catch (_) {}
-  const client = { id: nextId++, ws, pid: null, name: 'Player', room: null, team: null, queuedMode: null, incoming: null };
+  const client = { id: nextId++, ws, pid: null, name: 'Player', room: null, team: null, queuedMode: null, incoming: null, lobbyId: null };
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', raw => {
@@ -522,11 +643,12 @@ wss.on('connection', ws => {
       case 'state': { const room = roomOf(client); const rc = room && room.clients.find(r => r.c === client); if (rc && !rc.hold) onState(rc, m); break; }
       case 'shot':  { const room = roomOf(client); const rc = room && room.clients.find(r => r.c === client); if (rc && !rc.hold && rc.alive) onShot(room, rc, m); break; }
       case 'hit':   { const room = roomOf(client); const rc = room && room.clients.find(r => r.c === client); if (rc) onHit(room, rc, m); break; }
-      case 'chat': {
-        const room = roomOf(client);
-        if (room) broadcast(room, { t: 'chat', pid: client.pid, name: client.name, msg: String(m.msg || '').slice(0, 140) });
-        break;
-      }
+      case 'lobbyChat': onLobbyChat(client, m); break;
+      case 'lobbyMode': onLobbyMode(client, m); break;
+      case 'lobbyStart': onLobbyStart(client); break;
+      case 'lobbyLeave': onLobbyLeave(client); break;
+      case 'voiceSignal': onVoiceSignal(client, m); break;
+      case 'chat': break;   // match me text chat band hai — sirf lobby chat chalti hai, match me mic hai
       case 'challenge': onChallenge(client, m); break;
       case 'accept': onAccept(client); break;
       case 'decline': onDecline(client); break;
@@ -542,6 +664,7 @@ wss.on('connection', ws => {
   });
   ws.on('close', () => {
     leaveQueue(client, false);
+    leaveCurrentLobby(client, true);
     dropFromRoom(client);
     const info = client.pid && directory.get(client.pid);
     if (info && info.ws === ws) { info.online = false; info.client = info.client === client ? null : info.client; }
