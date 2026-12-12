@@ -65,8 +65,9 @@
   .stat b i { font-style:normal; }
   .stat b.gold { color:var(--acc); }
 
-  #reloadNote { position:absolute; left:50%; top:56%; transform:translateX(-50%); font-size:15px; letter-spacing:4px; color:#e0b24a; opacity:0; transition:opacity .15s; }
-  #hurt { position:fixed; inset:0; pointer-events:none; z-index:25; opacity:0;
+  #reloadNote { position:absolute; left:50%; top:56%; transform:translateX(-50%); font-size:15px; letter-spacing:4px; color:#e0b24a; opacity:0; transition:opacity .15s; pointer-events:none; }
+  /* Match me override fix: hurt/vignette sirf dikhte hain, touch KABHI block nahi karenge */
+  #hurt { position:fixed; inset:0; pointer-events:none; z-index:35; opacity:0;
           background:radial-gradient(ellipse at center, rgba(140,0,0,0) 42%, rgba(160,0,0,.75) 100%); transition:opacity .25s; }
   #vit { position:fixed; inset:0; pointer-events:none; z-index:15;
          background:radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,.85) 100%); }
@@ -165,6 +166,12 @@
   .brandMark { font-size:clamp(30px,4vw,44px); font-weight:700; letter-spacing:8px; color:var(--txt); }
   .brandMark::after { content:''; display:block; width:44px; height:3px; background:var(--acc); margin-top:8px; }
   .brandSub { font-size:10px; letter-spacing:3px; color:var(--dim); margin-top:8px; }
+  /* Net status: batata hai boot par kaunsa tab khulega (online = multiplayer, off = offline) */
+  .brandNet { display:inline-flex; align-items:center; gap:6px; margin-top:9px; font-size:9px;
+              letter-spacing:2.4px; color:#7fbf8f; }
+  .brandNet::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor;
+                      box-shadow:0 0 7px currentColor; flex:0 0 auto; }
+  .brandNet.off { color:#d3a447; }
   .walletWrap { display:flex; gap:28px; align-items:flex-end; }
   .wallet { font-size:10px; letter-spacing:2px; color:var(--mut); text-align:right; }
   .wallet b { display:block; font-size:22px; color:var(--acc); margin-top:3px; }
@@ -238,6 +245,14 @@
   .loadout .loN { display:block; font-size:15px; font-family:'Rajdhani',sans-serif; font-weight:700; letter-spacing:1px; color:var(--txt); margin-top:3px; }
   .lobbyActions { display:flex; gap:12px; flex-wrap:wrap; }
   .lobbyActions .btn { margin-top:0; }
+  /* Buttons with icon + label (Fullscreen) */
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+  .btn svg { width:16px; height:16px; flex:0 0 auto; fill:none; stroke:currentColor;
+             stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  /* Portrait phone: fullscreen ka option poori width par — saaf dikhe, dabne me aasan */
+  @media (max-width:820px) and (orientation:portrait) {
+    #fsBtn { flex:1 1 100%; }
+  }
 
   /* ---------- HOW TO PLAY (modal) ---------- */
   #howto { align-items:center; justify-content:center; z-index:85; background:rgba(2,4,8,.88); }
@@ -270,13 +285,34 @@
              background:#8e2f26; border:2px solid rgba(255,180,160,.7);
              opacity:.9; touch-action:none; user-select:none; -webkit-user-select:none; }
   .fireBtn.on { opacity:1; transform:scale(.94); background:#b23a2b; border-color:#fff; }
+  /* Fullscreen pill: match ke andar chhota tab, bottom-center (joystick/FIRE se dur).
+     Fixed + z45 ke upar taaki portrait rotate-hint ke upar bhi saaf dikhe. */
+  .fsPill { position:fixed; left:50%; bottom:max(10px, env(safe-area-inset-bottom)); transform:translateX(-50%);
+            z-index:46; display:inline-flex; align-items:center; gap:6px; padding:7px 13px; border-radius:20px; pointer-events:auto;
+            font-family:'Rajdhani',sans-serif; font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase;
+            color:var(--txt); background:rgba(13,17,23,.82); border:1px solid var(--acc); cursor:pointer; touch-action:none; }
+  .fsPill svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .fsPill:active { background:rgba(30,40,54,.9); }
+  .fsPill.hidden { display:none !important; }
+  /* Fullscreen tip (iPhone jaisa fallback) */
+  #fsTip { position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(14px); z-index:120;
+           max-width:min(560px,92vw); padding:11px 16px; border-radius:6px; font-size:12.5px; line-height:1.6;
+           color:var(--txt); background:rgba(16,21,29,.97); border:1px solid var(--acc);
+           opacity:0; pointer-events:none; transition:opacity .18s, transform .18s; text-align:center; }
+  #fsTip.show { opacity:1; transform:translateX(-50%) translateY(0); }
   .tbtns { position:absolute; right:14px; bottom:150px; display:flex; flex-direction:column; gap:10px; pointer-events:auto; }
   .tbtn { width:52px; height:52px; border-radius:50%; font-family:'Rajdhani',sans-serif; font-weight:700; font-size:12px; letter-spacing:1px;
           color:var(--txt); background:rgba(13,17,23,.75); border:1px solid var(--line2); cursor:pointer; touch-action:none; }
   .tbtn:active { border-color:var(--acc); }
-  /* Portrait me landscape hint — game landscape me hi sahi khelta hai */
-  #rotateHint { position:fixed; inset:0; z-index:90; display:none; align-items:center; justify-content:center;
-    background:var(--bg); color:var(--txt); text-align:center; padding:24px; }
+  /* Icon-only controls: SVG currentColor se state ke saath rang badalta hai */
+  .tbtn svg, .micBtn svg { width:22px; height:22px; display:block; margin:0 auto; fill:none;
+                           stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .tbtn:active svg { stroke:var(--acc); }
+  .tbtn.hidden, .micBtn.hidden { display:none !important; }
+  /* Portrait me landscape hint — game landscape me hi sahi khelta hai.
+     pointer-events:none taaki hint dikhte hue bhi joystick/FIRE block na hon */
+  #rotateHint { position:fixed; inset:0; z-index:45; display:none; align-items:center; justify-content:center; pointer-events:none;
+    background:rgba(7,9,13,.82); color:var(--txt); text-align:center; padding:24px; }
   #rotateHint .rot { width:54px; height:34px; margin:0 auto 16px; border:2px solid var(--acc); border-radius:6px; animation:rotPulse 1.6s ease-in-out infinite; position:relative; }
   #rotateHint .rot::after { content:''; position:absolute; right:-8px; top:50%; width:0; height:0; margin-top:-5px; border-left:8px solid var(--acc); border-top:5px solid transparent; border-bottom:5px solid transparent; }
   @keyframes rotPulse { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(90deg); } }
@@ -291,6 +327,8 @@
     .brandMark { font-size:22px; letter-spacing:6px; }
     .brandMark::after { margin-top:5px; height:2px; width:34px; }
     .brandSub { font-size:8px; letter-spacing:2px; margin-top:4px; }
+    .brandNet { margin-top:5px; font-size:8px; letter-spacing:1.6px; gap:5px; }
+    .brandNet::before { width:5px; height:5px; }
     .walletWrap { gap:14px; } .wallet { font-size:8px; } .wallet b { font-size:16px; }
     .profileBtn { padding:5px 10px 5px 7px; gap:8px; }
     .profileBtn .avatar { width:28px; height:28px; font-size:13px; }
@@ -323,6 +361,15 @@
     .mpRoster { max-height:34vh; margin-bottom:12px; }
     #topbar { top:max(8px,var(--sat)); }
     .stat { padding:4px 10px; } .stat span { font-size:7px; } .stat b { font-size:12px; }
+    /* Chhoti landscape height: side column topbar/feed se takraye nahi */
+    .tbtns { bottom:116px; gap:6px; }
+  }
+  @media (orientation:landscape) and (max-height:400px) {
+    /* Bahut chhoti height (360px): buttons aur compact, column screen ke andar */
+    .tbtns { bottom:108px; gap:5px; }
+    .tbtn, .micBtn { width:40px; height:40px; font-size:9px; }
+    #moveStick { width:92px; height:92px; }
+    .fireBtn { width:72px; height:72px; font-size:12px; }
   }
   /* ---------- MOBILE / NARROW ---------- */
   @media (max-width:820px) and (orientation:portrait) {
@@ -353,6 +400,7 @@
     .lobbyTop { gap:10px; padding-bottom:11px; }
     .brandMark { font-size:26px; letter-spacing:8px; }
     .brandSub { font-size:9.5px; letter-spacing:4px; }
+    .brandNet { margin-top:6px; font-size:8.5px; letter-spacing:1.8px; }
     .walletWrap { gap:16px; }
     .wallet { font-size:9px; letter-spacing:2px; }
     .wallet b { font-size:19px; }
@@ -384,19 +432,25 @@
     #mpFeed { top:62px; right:10px; }
     #mpFeed .row { font-size:10px; padding:4px 9px; }
     /* Match me text chat nahi hai — sirf mic button touch controls me rahega */
-    /* Challenge / friend notification bhi upar — FIRE button ke upar kabhi nahi */
+    /* Challenge / friend notification: match ke andar JS se hide hote hain;
+       agar kabhi dikhein bhi to upar ki patti me, FIRE ke upar kabhi nahi */
     #mpChallenge { top:52px; bottom:auto; width:94vw; padding:9px 12px; }
     #mpFriendNote { top:116px; bottom:auto; width:94vw; padding:9px 12px; }
+    /* Kill feed / ping / badge: HUD pointer-events none hai, touch block nahi hoga */
+    #mpFeed, #mpPing, #mpBadge { pointer-events:none; }
     .overlay h1 { font-size:28px; letter-spacing:7px; }
     .overlay p { font-size:12px; }
     #armory { padding:22px 12px; }
     #armory h1 { font-size:24px; letter-spacing:7px; }
     #gunGrid { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:11px; }
-    #moveStick { left:18px; bottom:max(18px, env(safe-area-inset-bottom)); width:108px; height:108px; }
-    .fireBtn { right:20px; bottom:max(28px, env(safe-area-inset-bottom)); width:84px; height:84px; font-size:13px; }
+    #moveStick { left:max(18px,var(--sal)); bottom:max(18px, env(safe-area-inset-bottom)); width:108px; height:108px; }
+    .fireBtn { right:max(20px,var(--sar)); bottom:max(28px, env(safe-area-inset-bottom)); width:84px; height:84px; font-size:13px; }
     .stick i { width:48px; height:48px; margin:-24px 0 0 -24px; }
-    .tbtns { right:10px; bottom:132px; gap:9px; }
-    .tbtn { width:48px; height:48px; font-size:11px; }
+    /* Side buttons (MIC/R/LIGHT/ARM/II): FIRE ke just upar ek compact column —
+       chhoti height par bhi screen ke bahar nahi jayenge, koi overlap nahi */
+    .tbtns { right:max(10px,var(--sar)); bottom:124px; gap:7px; max-height:calc(100dvh - 170px); overflow:hidden; }
+    .tbtn, .micBtn { width:46px; height:46px; font-size:10px; flex:0 0 auto; }
+    .tbtn.hidden, .micBtn.hidden { display:none !important; }
   }
   /* ---------- MULTIPLAYER ---------- */
   .mpRow { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
@@ -448,10 +502,15 @@
                  color:var(--txt); font-size:13px; padding:9px 12px; outline:none; font-family:inherit; }
   #lbChatInput:focus { border-color:var(--acc); }
   /* Match me mic button — touch controls ke saath, FIRE ke upar move nahi karega */
-  .micBtn { width:52px; height:52px; border-radius:50%; font-family:'Rajdhani',sans-serif; font-weight:700; font-size:11px; letter-spacing:1px;
+  .micBtn { position:relative; width:52px; height:52px; border-radius:50%; font-family:'Rajdhani',sans-serif; font-weight:700; font-size:11px; letter-spacing:1px;
             color:var(--txt); background:rgba(13,17,23,.75); border:1px solid var(--line2); cursor:pointer; touch-action:none; }
   .micBtn.on { border-color:var(--good); color:var(--good); }
   .micBtn.muted { border-color:var(--bad); color:#ff9a88; }
+  /* Muted state: mic icon ke upar tirchi line — text ki zaroorat nahi */
+  .micBtn .micSlash { display:none; position:absolute; left:50%; top:50%; width:30px; height:2px;
+                      margin:-1px 0 0 -15px; background:currentColor; border-radius:2px; transform:rotate(-45deg); }
+  .micBtn.muted .micSlash { display:block; }
+  .micBtn.muted svg { opacity:.45; }
   #mpFeed { position:absolute; top:70px; right:22px; display:flex; flex-direction:column; gap:5px; align-items:flex-end; }
   #mpPing { position:absolute; top:44px; left:22px; padding:5px 11px; border-radius:3px; font-size:10px; letter-spacing:1px;
     color:var(--good); background:var(--panel); border:1px solid var(--line); }
@@ -529,6 +588,7 @@
     <div class="brand">
       <div class="brandMark">BLACKOUT</div>
       <div class="brandSub">TACTICAL TOP-DOWN OPS</div>
+      <div class="brandNet" id="brandNet">ONLINE · MULTIPLAYER</div>
     </div>
     <div class="walletWrap">
       <div class="wallet">CREDITS<b id="lobbyCredits">0</b></div>
@@ -562,6 +622,10 @@
   <div class="lobbyBottom">
     <div class="lobbyActions">
       <button class="btn ghost" id="howtoBtn">How to Play</button>
+      <button class="btn ghost" id="fsBtn" title="Fullscreen — URL bar chhup jayega">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
+        <span id="fsBtnTxt">Fullscreen</span>
+      </button>
       <button class="btn" id="mpBtn">Multiplayer</button>
       <button class="btn primary" id="deployBtn">Deploy</button>
     </div>
@@ -638,7 +702,7 @@
 </div>
 
 <div id="mpChallenge" class="hidden">
-  <div><b id="mpChTitle">1v1 CHALLENGE</b><span id="mpChText"></span></div>
+  <div><b id="mpChTitle">MATCH INVITE</b><span id="mpChText"></span></div>
   <button type="button" class="btn primary tiny" id="mpChAccept">Accept</button>
   <button type="button" class="btn ghost tiny" id="mpChDecline">Decline</button>
 </div>
@@ -713,6 +777,10 @@
   <h1>PAUSED</h1>
   <p>P dabao ya Resume par tap karo.</p>
   <button class="btn" id="pauseResume">Resume</button>
+  <button class="btn ghost" id="pauseFs" title="Fullscreen — URL bar chhup jayega">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
+    <span>Fullscreen</span>
+  </button>
   <button class="btn ghost" id="pauseLeave">Leave match</button>
 </div>
 
@@ -720,13 +788,34 @@
   <div class="stick" id="moveStick"><i></i></div>
   <button class="fireBtn" id="fireBtn">FIRE</button>
   <div class="tbtns">
-    <button class="micBtn muted" id="tMic" title="Mic on/off">MIC</button>
-    <button class="tbtn" id="tReload">R</button>
-    <button class="tbtn" id="tLight">LIGHT</button>
-    <button class="tbtn" id="tArmory">ARM</button>
-    <button class="tbtn" id="tPause">II</button>
+    <button class="micBtn muted" id="tMic" title="Mic muted — tap to talk" aria-label="Mic">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M8.5 21h7"/></svg>
+      <i class="micSlash" aria-hidden="true"></i>
+    </button>
+    <button class="tbtn" id="tReload" title="Reload" aria-label="Reload">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 3.5v5h-5"/></svg>
+    </button>
+    <button class="tbtn" id="tLight" title="Flashlight" aria-label="Flashlight">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6l1 5H8z"/><rect x="9.5" y="7" width="5" height="15" rx="1.4"/><path d="M12 11v4"/></svg>
+    </button>
+    <button class="tbtn" id="tArmory" title="Armory" aria-label="Armory">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/></svg>
+    </button>
+    <button class="tbtn" id="tPause" title="Pause" aria-label="Pause">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="5" width="3" height="14" rx="1"/><rect x="13" y="5" width="3" height="14" rx="1"/></svg>
+    </button>
   </div>
 </div>
+
+<!-- Match ke andar fullscreen ka chhota tab — URL bar hide karne ke liye.
+     Fullscreen ho jaye to ye apne aap gayab ho jata hai. (#touch ke bahar rakha
+     hai taaki portrait me rotate-hint ke upar bhi dikhe aur dabaya ja sake.) -->
+<button class="fsPill hidden" id="fsPill" title="Fullscreen — URL bar chhup jayega">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
+  <span>Fullscreen</span>
+</button>
+
+<div id="fsTip" role="status" aria-live="polite"></div>
 
 <div id="rotateHint"><div>
   <div class="rot"></div>
@@ -1766,6 +1855,9 @@ function resetGame() {
   $('teamChip').classList.toggle('hidden', !isTDM());
   $('scoreChip').classList.toggle('hidden', isTDM());
   $('touch').classList.toggle('hidden', !isTouch);
+  // Mic UI sirf ONLINE match me dikhega — single-player me button gayab,
+  // taaki dead button na dikhe aur column chhota rahe (overlap nahi hoga)
+  const _mic = $('tMic'); if (_mic) _mic.classList.toggle('hidden', !MP);
   G.camX = P.x; G.camY = P.y;
   G.running = true; G.over = false; G.paused = false;
   touch.firing = false; touch.faceAng = 0;
@@ -3668,13 +3760,40 @@ function mpNote(msg, err) {
   st.classList.toggle('err', !!err);
   if (!$('mpWait').classList.contains('hidden')) $('mpWaitSub').textContent = msg;
 }
+/* ---------- Default tab routing ----------
+   Internet ON  → game khulte hi MULTIPLAYER tab khulega.
+   Internet OFF → game khulte hi OFFLINE mode tab khulega.
+   (navigator.onLine se pata chalta hai; boot ke waqt aur net badalne par
+    dono ka status lobby ke brand ke neeche dikhta hai.) */
+function isNetOnline() { return navigator.onLine !== false; }
+function refreshNetChip() {
+  const on = isNetOnline();
+  const chip = $('brandNet');
+  if (chip) {
+    chip.textContent = on ? 'ONLINE · MULTIPLAYER' : 'OFFLINE · SINGLE PLAYER';
+    chip.classList.toggle('off', !on);
+  }
+  const back = $('mpClose');
+  if (back) back.textContent = on ? 'Back' : 'Offline Mode';
+}
+function openDefaultScreen() {
+  refreshNetChip();
+  if (isNetOnline()) mpOpen();   // net hai → Multiplayer tab
+  else showLobby();              // net off → Offline mode tab
+}
 function mpOpen() {
   try { $('mpServer').value = localStorage.getItem('blackout_server') || mpDefaultServer(); } catch (_) { $('mpServer').value = mpDefaultServer(); }
   buildMpModes();
   mpRenderFriends();
-  mpNote('Online ho rahe hain, taaki friend tumhe dhoond sake…');
+  refreshNetChip();
   showScreen('mpScreen');
   mpSaveName();
+  if (!isNetOnline()) {
+    // Net off: WebSocket connect karne ka faayda nahi — saaf message + Offline ka raasta
+    mpNote('Internet off hai — multiplayer ke liye net on karo, ya "Offline Mode" dabao.', true);
+    return;
+  }
+  mpNote('Online ho rahe hain, taaki friend tumhe dhoond sake…');
   mpConnect(() => mpNote('Online. Friend search karo, ya Find Match dabao.'));
 }
 function buildMpModes() {
@@ -3792,7 +3911,8 @@ function mpShowHits(hits) {
     }
     if (h.online) {
       const c = document.createElement('button');
-      c.type = 'button'; c.className = 'btn tiny mpHitBtn'; c.textContent = '1v1 Challenge';
+      c.type = 'button'; c.className = 'btn tiny mpHitBtn'; c.textContent = 'Invite';
+      c.title = 'Is player ko match ke liye invite karo';
       c.onclick = () => mpChallenge(h.pid);
       row.appendChild(c);
     }
@@ -3830,7 +3950,9 @@ function mpRenderFriends() {
     row.appendChild(dot); row.appendChild(nm); row.appendChild(st);
     const act = document.createElement('div'); act.className = 'frAct';
     if (f.online && !f.inMatch) {
-      const b = frBtn('1v1', false, true); b.onclick = () => mpChallenge(f.pid); act.appendChild(b);
+      const b = frBtn('Invite', false, true);
+      b.title = 'Match ke liye invite bhejo';
+      b.onclick = () => mpChallenge(f.pid); act.appendChild(b);
     }
     const rm = frBtn('✕', false); rm.title = 'Remove friend';
     rm.onclick = () => { if (confirm((f.name || 'Player') + ' ko friend list se hata dein?')) Net.send({ t: 'removeFriend', pid: f.pid }); };
@@ -3869,15 +3991,19 @@ function mpShowFriendNote(m) {
   $('mpFnText').textContent = (m.fromName || 'Player') + ' (' + (m.from || '') + ') ne tumhe friend request bheji hai.';
   const note = $('mpFriendNote');
   note.dataset.from = m.from || '';
-  note.classList.remove('hidden');
+  // Match ke andar popup mat dikhao — request store rahegi, lobby me dikhegi.
+  // (Pehle popup match ke upar aa jata tha aur FIRE/joystick ko cover karta tha.)
+  if (!MP) note.classList.remove('hidden'); else note.classList.add('hidden');
   if (!mpIncomingReqs.some(r => r.pid === m.from)) mpIncomingReqs.push({ pid: m.from, name: m.fromName, at: Date.now() });
   mpRenderFriends();
 }
 function mpShowChallenge(m) {
-  const label = m.mode === 'br' ? 'Battle Royale' : (m.mode === 'tdm' ? 'Team Deathmatch' : '1v1');
-  $('mpChTitle').textContent = label.toUpperCase() + ' CHALLENGE';
-  $('mpChText').textContent = (m.fromName || 'Player') + ' (' + (m.from || '') + ') ne tumhe ' + label + ' ke liye challenge kiya.';
-  $('mpChallenge').classList.remove('hidden');
+  // Friend se aane wala invite — "1v1" ki jagah seedha invite ki bhasha
+  const label = m.mode === 'br' ? 'Battle Royale' : (m.mode === 'tdm' ? 'Team Deathmatch' : 'Match');
+  $('mpChTitle').textContent = (label === 'Match' ? '' : label.toUpperCase() + ' ') + 'INVITE';
+  $('mpChText').textContent = (m.fromName || 'Player') + ' (' + (m.from || '') + ') ne tumhe ' + label.toLowerCase() + ' ke liye invite kiya hai.';
+  // Match ke andar challenge popup nahi dikhega (match ke baad lobby me dikhega)
+  if (!MP) $('mpChallenge').classList.remove('hidden'); else $('mpChallenge').classList.add('hidden');
 }
 function mpAccept() {
   $('mpChallenge').classList.add('hidden');
@@ -3979,9 +4105,11 @@ function mpStartLobbyMatch() {
 const Voice = { stream: null, pcs: {}, muted: true, started: false, remoteEl: {} };
 function voiceBtnUpdate() {
   const b = $('tMic'); if (!b) return;
-  b.textContent = Voice.muted ? 'MUTED' : 'MIC ON';
+  // Icon button hai — text nahi likhte, sirf state (on/muted) + title badalte hain
   b.classList.toggle('on', !Voice.muted);
   b.classList.toggle('muted', Voice.muted);
+  const tip = Voice.muted ? 'Mic muted — tap to talk' : 'Mic on — tap to mute';
+  b.title = tip; b.setAttribute('aria-label', tip);
 }
 async function voiceEnsureStream() {
   if (Voice.stream) return Voice.stream;
@@ -4173,6 +4301,7 @@ setInterval(() => {
 }, 1000);
 function mpStart(m) {
   $('mpChallenge').classList.add('hidden');
+  $('mpFriendNote').classList.add('hidden');   // match start = koi popup controls par nahi
   MP = { mode: m.mode, team: m.team, mapId: m.mapId, seed: m.seed, spawnIndex: m.spawnIndex,
          roster: m.roster, room: m.room, scoreTarget: m.scoreTarget, target: m.roster.length };
   const mi = MAPS.findIndex(x => x.id === m.mapId);
@@ -4308,17 +4437,21 @@ function mpEnd(m) {
 /* ============================================================
    START
    ============================================================ */
-$('splash').onclick      = () => { if (!$('splash').classList.contains('hidden')) showLobby(); };
+$('splash').onclick      = () => { if (!$('splash').classList.contains('hidden')) openDefaultScreen(); };
 $('deployBtn').onclick   = startGame;
 $('howtoBtn').onclick    = () => showScreen('howto');
 $('howtoClose').onclick  = () => showLobby();
+// Fullscreen tabs: lobby button, match ka bottom pill, aur pause menu
+$('fsBtn').onclick       = toggleFullscreen;
+$('pauseFs').onclick     = toggleFullscreen;
+if ($('fsPill')) $('fsPill').onclick = toggleFullscreen;
 $('armoryBtn').onclick   = () => { Snd.init(); openArmory('lobby'); };
 $('armoryClose').onclick = closeArmory;
 $('againBtn').onclick    = () => { if (MP || Net.ws) { mpLeave(); showLobby(); return; } Snd.init(); showScreen(null); lockLandscapeNow(); resetGame(); };
 $('menuBtn').onclick     = () => { if (MP || Net.ws) mpLeave(); showLobby(); };
 // multiplayer menu
 $('mpBtn').onclick       = mpOpen;
-$('mpClose').onclick     = () => showScreen('lobby');
+$('mpClose').onclick     = () => { showLobby(); refreshNetChip(); };
 $('mpFind').onclick      = mpFind;
 $('mpCancel').onclick    = mpCancel;
 $('mpSearch').onclick    = mpSearch;
@@ -4396,7 +4529,8 @@ async function lockLandscapeNow() {
 async function unlockLandscapeNow() {
   _landWanted = false; _landLocked = false;
   try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
-  try { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); } catch (_) {}
+  // Fullscreen JAAN-BOOJH kar band nahi karte: ek baar fullscreen hua to URL bar
+  // hata hua hi rehta hai (lobby/menu me bhi), isliye controls ko poori jagah milti hai.
   updateRotateHint();
 }
 function updateRotateHint() {
@@ -4406,6 +4540,69 @@ function updateRotateHint() {
   // Hint sirf tab jab: match chal raha ho + phone portrait ho + lock nahi laga
   // (Android par lock lagte hi portrait gayab ho jayega; iPhone par hint rahega)
   h.classList.toggle('show', inMatch && portrait && !_landLocked);
+  if (typeof refreshFsBtn === 'function') refreshFsBtn();
+}
+
+/* ---------- FULLSCREEN (URL bar hide) ----------
+   Mobile par game khulte hi lobby me "Fullscreen" tab milta hai, aur match
+   ke andar bhi bottom-center chhota tab. Dabane par URL/address bar hat jata
+   hai taaki joystick, FIRE aur side buttons poori screen par saaf dikhein.
+   iPhone Safari me Fullscreen API nahi hai — wahan tip milta hai:
+   Share → Add to Home Screen (home-screen app me URL bar hota hi nahi). */
+function fsSupported() {
+  const el = document.documentElement;
+  return !!(el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen);
+}
+function isFsNow() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+}
+let _fsTipT = 0;
+function fsTip(msg) {
+  const t = $('fsTip'); if (!t) return;
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(_fsTipT);
+  _fsTipT = setTimeout(() => t.classList.remove('show'), 4500);
+}
+function refreshFsBtn() {
+  const fs = isFsNow();
+  const txt = $('fsBtnTxt'); if (txt) txt.textContent = fs ? 'Exit Fullscreen' : 'Fullscreen';
+  const pill = $('fsPill');
+  // Pill sirf match ke andar, touch device par, aur jab fullscreen NA ho
+  if (pill) pill.classList.toggle('hidden', !(isTouch && G && G.running && !fs));
+  const pb = $('pauseFs'); if (pb) pb.classList.toggle('hidden', fs);
+}
+async function toggleFullscreen() {
+  if (isFsNow()) {
+    try {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      _landLocked = false;
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
+    } catch (_) {}
+    refreshFsBtn(); updateRotateHint();
+    return;
+  }
+  if (!fsSupported()) {
+    fsTip('Is browser me Fullscreen API nahi hai. iPhone: Share → "Add to Home Screen" — us app me URL bar hota hi nahi.');
+    return;
+  }
+  try {
+    const el = document.documentElement;
+    if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } catch (_) {
+    fsTip('Fullscreen nahi khula. Dobara tap karo — ya iPhone par Share → Add to Home Screen use karo.');
+  }
+  // Match chal raha ho to fullscreen ke saath landscape bhi lock karo
+  if ((G.running || MP) && screen.orientation && screen.orientation.lock) {
+    try { await screen.orientation.lock('landscape'); _landLocked = true; } catch (_) {}
+  }
+  refreshFsBtn(); updateRotateHint();
+}
+if (!document.__fsWired) {
+  document.__fsWired = true;
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev =>
+    document.addEventListener(ev, () => { refreshFsBtn(); updateRotateHint(); }));
 }
 // Purana naam ab bhi kaam karega (resetGame se call hota hai)
 function tryLandscapeFullscreen() {
@@ -4414,7 +4611,6 @@ function tryLandscapeFullscreen() {
 }
 window.addEventListener('orientationchange', () => setTimeout(() => { updateRotateHint(); resize(); }, 250));
 window.addEventListener('resize', updateRotateHint);
-document.addEventListener('fullscreenchange', updateRotateHint);
 
 resize();
 genMap();
@@ -4422,8 +4618,25 @@ P.x = (COLS >> 1) * TILE + TILE / 2; P.y = (ROWS >> 1) * TILE + TILE / 2;
 G.camX = P.x; G.camY = P.y;
 loadGame();                                       // restore saved credits / unlocks / upgrades
 renderLobby();
+refreshNetChip();                                 // ONLINE / OFFLINE chip lobby me tayyar
+refreshFsBtn();                                   // Fullscreen label/pill initial state
 showScreen('splash');
-setTimeout(() => { if (!$('splash').classList.contains('hidden')) showLobby(); }, 2600);
+setTimeout(() => { if (!$('splash').classList.contains('hidden')) openDefaultScreen(); }, 2600);
+
+// Net badle to UI turant update — offline me multiplayer ki jagah Offline Mode ka raasta
+window.addEventListener('offline', () => {
+  refreshNetChip();
+  if (!$('mpScreen').classList.contains('hidden') && !MP) {
+    mpNote('Internet off hai — "Offline Mode" dabao.', true);
+  }
+});
+window.addEventListener('online', () => {
+  refreshNetChip();
+  if (!$('mpScreen').classList.contains('hidden') && !MP && (!Net.ws || Net.ws.readyState > 1)) {
+    mpNote('Internet wapas aaya — reconnect ho rahe hain…');
+    mpConnect(() => mpNote('Online. Friend search karo, ya Find Match dabao.'));
+  }
+});
 requestAnimationFrame(loop);
 })();
 </script>
