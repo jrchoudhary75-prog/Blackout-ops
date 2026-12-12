@@ -38,25 +38,26 @@
 
   #hud { position:fixed; inset:0; pointer-events:none; z-index:20; }
   .panel {
-    position:absolute; bottom:20px; padding:10px 14px; border-radius:var(--r);
+    position:absolute; bottom:max(20px,var(--sab)); padding:10px 14px; border-radius:var(--r);
     background:var(--panel); border:1px solid var(--line); border-top:2px solid var(--line2);
     font-size:11px; letter-spacing:1.4px; color:var(--mut);
   }
-  #hpWrap { left:22px; width:216px; }
+  #hpWrap { left:max(22px,var(--sal)); width:216px; max-width:34vw; }
   #hpTxt { float:right; color:var(--txt); letter-spacing:0; }
   .bar { height:6px; background:#1b212c; border-radius:2px; overflow:hidden; margin-top:8px; }
   .bar i { display:block; height:100%; width:100%; transition:width .12s linear; }
   #hpFill { background:linear-gradient(90deg,#9b2c22,#d9542f); }
-  #ammoWrap { left:254px; }
+  #ammoWrap { left:calc(max(22px,var(--sal)) + 232px); }
   #wpnName { font-size:10.5px; letter-spacing:2px; color:#8b95a8; }
   #ammo { font-size:25px; font-weight:700; letter-spacing:2px; color:#e8d6a8; }
   #ammo small { font-size:13px; color:#7d8698; font-weight:400; }
-  #waveWrap { right:22px; text-align:right; }
+  #waveWrap { right:max(22px,var(--sar)); text-align:right; }
   #waveWrap b { display:block; font-size:23px; color:#cfd6e4; letter-spacing:2px; }
   .k { color:#6d7688; }
 
-  #topbar { position:absolute; top:14px; left:50%; transform:translateX(-50%); display:flex;
-            background:var(--panel); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; }
+  #topbar { position:absolute; top:max(14px,var(--sat)); left:50%; transform:translateX(-50%); display:flex;
+            max-width:calc(100% - 32px); background:var(--panel); border:1px solid var(--line);
+            border-radius:var(--r); overflow:hidden; }
   .stat { display:flex; flex-direction:column; align-items:center; gap:1px; padding:7px 17px;
           border-right:1px solid var(--line); }
   .stat:last-child { border-right:none; }
@@ -271,11 +272,28 @@
   #touch.hidden { display:none !important; }
   /* Ek hi joystick (left): move karo — character + gun + flashlight usi disha me mudti hai.
      FIRE button right side bada rakha hai taaki thumb se aaram se dab sake. */
-  .stick { position:absolute; width:124px; height:124px; border-radius:50%;
+  .stick { width:124px; height:124px; border-radius:50%;
            border:1.5px solid rgba(216,178,74,.45); background:rgba(13,17,23,.55);
-           pointer-events:auto; opacity:.75; transition:opacity .14s, border-color .14s; }
+           opacity:.95; transition:opacity .14s, border-color .14s; }
   .stick.on { opacity:1; border-color:var(--acc); }
-  #moveStick { left:22px; bottom:max(22px, env(safe-area-inset-bottom)); }
+  /* ---- FLOATING MOVE JOYSTICK ----
+     Professional mobile-shooter style: left half me jahan bhi ungli lagao,
+     wahin joystick ban jata hai (base + knob). Touch khatam = stick gayab.
+     HUD panels / action buttons par touch karne se stick nahi khulta. */
+  #moveStick { position:fixed; left:0; top:0; margin:0; transform:translate(-50%,-50%);
+               display:none; pointer-events:none; z-index:32;
+               box-shadow:0 0 0 1px rgba(7,9,13,.5), 0 8px 26px rgba(0,0,0,.45); }
+  #moveStick.on { display:block; }
+  /* Idle home hint: batata hai movement ka area kahan hai (sirf hint, input nahi) */
+  #mvHint { position:fixed; left:max(18px,var(--sal)); bottom:max(18px,var(--sab));
+            width:118px; height:118px; border-radius:50%; z-index:29; pointer-events:none;
+            border:1.5px dashed rgba(216,178,74,.28); background:rgba(13,17,23,.26);
+            transition:opacity .16s; }
+  #mvHint::after { content:''; position:absolute; left:50%; top:50%; width:44px; height:44px;
+                   margin:-22px 0 0 -22px; border-radius:50%;
+                   background:rgba(42,51,66,.5); border:1.5px solid rgba(46,57,75,.85); }
+  #mvHint.hide { opacity:0; }
+  .no-touch #mvHint { display:none; }
   .stick i { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px;
              border-radius:50%; background:#2a3342; border:1.5px solid var(--line2); border-top-color:var(--acc); }
   .stick.on i { background:#39465a; }
@@ -318,140 +336,6 @@
   @keyframes rotPulse { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(90deg); } }
   @media (orientation:portrait) and (max-width:820px) { #rotateHint.show { display:flex; } }
 
-  /* ---------- LANDSCAPE PHONE (chhoti height) — splash se match tak sab compact.
-     Android phones landscape me ~360-430px height dete hain; wahan bade paddings
-     se lobby/buttons kat jaate the. Ye block sabse pehle apply hota hai. ---------- */
-  @media (orientation:landscape) and (max-height:500px) {
-    #lobby { padding:max(10px,var(--sat)) max(16px,var(--sar)) max(10px,var(--sab)) max(16px,var(--sal)); }
-    .lobbyTop { padding-bottom:8px; gap:10px; }
-    .brandMark { font-size:22px; letter-spacing:6px; }
-    .brandMark::after { margin-top:5px; height:2px; width:34px; }
-    .brandSub { font-size:8px; letter-spacing:2px; margin-top:4px; }
-    .brandNet { margin-top:5px; font-size:8px; letter-spacing:1.6px; gap:5px; }
-    .brandNet::before { width:5px; height:5px; }
-    .walletWrap { gap:14px; } .wallet { font-size:8px; } .wallet b { font-size:16px; }
-    .profileBtn { padding:5px 10px 5px 7px; gap:8px; }
-    .profileBtn .avatar { width:28px; height:28px; font-size:13px; }
-    .profileBtn .pName { font-size:12px; max-width:110px; }
-    .lobbyBody { padding:10px 8px; }
-    .pickGrid { grid-template-columns:repeat(3,1fr); gap:10px; width:min(860px,97vw); }
-    .pick { min-height:96px; padding:12px 14px; gap:4px; }
-    .pickL { font-size:8.5px; } .pickV { font-size:17px; } .pickS { font-size:10px; }
-    .pick img { width:110px; height:34px; }
-    .lobbyBottom { padding-top:10px; gap:12px; }
-    .lobbyActions .btn { padding:9px 20px; font-size:13px; margin-top:0; }
-    .picker { padding:max(12px,var(--sat)) max(12px,var(--sar)) max(12px,var(--sab)) max(12px,var(--sal)); }
-    .modalBox { padding:16px 18px; max-height:94vh; }
-    .modalBox.wide { width:min(980px,97vw); max-height:94vh; padding:14px 16px; }
-    .modalBox h2 { font-size:17px; margin-bottom:12px; letter-spacing:3px; }
-    .splashLogo { font-size:clamp(34px,7vw,56px); letter-spacing:7px; }
-    .splashTag { font-size:9px; letter-spacing:3px; }
-    .spLoad { bottom:max(52px,var(--sab)); }
-    .spFoot { bottom:max(10px,var(--sab)); font-size:8.5px; padding:0 max(18px,var(--sar)) 0 max(18px,var(--sal)); }
-    .overlay h1 { font-size:26px; letter-spacing:6px; }
-    .overlay p { font-size:12px; line-height:1.5; }
-    #armory { padding:max(16px,var(--sat)) max(14px,var(--sar)) max(16px,var(--sab)) max(14px,var(--sal)); gap:8px; }
-    #armory h1 { font-size:22px; letter-spacing:5px; }
-    #gunGrid { grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; width:96vw; }
-    .gcard { padding:9px; } .gcard img { height:56px; } .gcard .gname { font-size:14px; }
-    #mpLobby .modalBox.wide { padding:14px 16px; }
-    #lbChatLog { max-height:110px; }
-    .mpLayout { grid-template-columns:210px 1fr; gap:12px; }
-    .mpSide { padding:9px; }
-    .mpRoster { max-height:34vh; margin-bottom:12px; }
-    #topbar { top:max(8px,var(--sat)); }
-    .stat { padding:4px 10px; } .stat span { font-size:7px; } .stat b { font-size:12px; }
-    /* Chhoti landscape height: side column topbar/feed se takraye nahi */
-    .tbtns { bottom:116px; gap:6px; }
-  }
-  @media (orientation:landscape) and (max-height:400px) {
-    /* Bahut chhoti height (360px): buttons aur compact, column screen ke andar */
-    .tbtns { bottom:108px; gap:5px; }
-    .tbtn, .micBtn { width:40px; height:40px; font-size:9px; }
-    #moveStick { width:92px; height:92px; }
-    .fireBtn { width:72px; height:72px; font-size:12px; }
-  }
-  /* ---------- MOBILE / NARROW ---------- */
-  @media (max-width:820px) and (orientation:portrait) {
-    /* Portrait phone: lobby stack me scroll ho jayega, kuch cut nahi hoga.
-       (Gameplay portrait me rotate hint dikhata hai — ye sirf menus ke liye hai.) */
-    #lobby { padding:max(14px,var(--sat)) max(16px,var(--sar)) max(14px,var(--sab)) max(16px,var(--sal)); }
-    .lobbyTop { align-items:center; }
-    .brand { text-align:center; }
-    .brandMark { font-size:30px; text-align:center; }
-    .brandMark::after { margin-left:auto; margin-right:auto; }
-    .lobbyBody { padding:14px 8px; }
-    .pickGrid { grid-template-columns:1fr; gap:11px; width:min(560px,94vw); }
-    .pick { min-height:0; padding:15px 16px; }
-    .pick img { height:40px; width:120px; }
-    .lobbyGrid.mode, .lobbyGrid.map { grid-template-columns:1fr; }
-    .modalBox { padding:20px 16px; }
-    .modalBox.wide { width:96vw; max-height:92vh; }
-    .ctrlGrid { grid-template-columns:1fr; }
-    .btn { padding:12px 24px; letter-spacing:3px; }
-    .lobbyActions { width:100%; }
-    .lobbyActions .btn { flex:1; }
-    .mpLayout { grid-template-columns:1fr; }
-    .mpSide { order:2; }
-    #topbar { top:max(8px,var(--sat)); }
-  }
-  @media (max-width:820px) {
-    #lobby { padding:14px 16px; }
-    .lobbyTop { gap:10px; padding-bottom:11px; }
-    .brandMark { font-size:26px; letter-spacing:8px; }
-    .brandSub { font-size:9.5px; letter-spacing:4px; }
-    .brandNet { margin-top:6px; font-size:8.5px; letter-spacing:1.8px; }
-    .walletWrap { gap:16px; }
-    .wallet { font-size:9px; letter-spacing:2px; }
-    .wallet b { font-size:19px; }
-    .lobbyBody { align-items:flex-start; padding:12px; }
-    .pickGrid { grid-template-columns:1fr; gap:11px; width:min(560px,94vw); }
-    .pick { min-height:0; padding:15px 16px; }
-    .pick img { height:40px; width:120px; }
-    .lobbyGrid.mode, .lobbyGrid.map { grid-template-columns:1fr; }
-    .modalBox { padding:20px 16px; }
-    .modalBox h2 { font-size:16px; letter-spacing:5px; }
-    .modalBox.wide { width:96vw; max-height:92vh; }
-    .ctrlGrid { grid-template-columns:1fr; }
-    .btn { padding:12px 24px; letter-spacing:3px; }
-    .lobbyActions { width:100%; }
-    .lobbyActions .btn { flex:1; }
-    #topbar { top:8px; }
-    .stat { padding:5px 10px; }
-    .stat span { font-size:7.5px; letter-spacing:1.5px; }
-    .stat b { font-size:13px; }
-    /* Mobile gameplay: HUD panels bottom se hata kar upar kar diye —
-       neeche joystick (left) aur FIRE (right) ko koi panel cover nahi karega */
-    #hpWrap { left:10px; top:8px; bottom:auto; width:118px; padding:6px 10px; font-size:10px; }
-    #ammoWrap { left:10px; top:54px; bottom:auto; padding:5px 10px; }
-    #ammo { font-size:17px; }
-    #waveWrap { right:10px; top:8px; bottom:auto; padding:6px 10px; }
-    #waveWrap b { font-size:16px; }
-    #mpBadge { top:102px; left:10px; }
-    #mpPing { top:138px; left:10px; }
-    #mpFeed { top:62px; right:10px; }
-    #mpFeed .row { font-size:10px; padding:4px 9px; }
-    /* Match me text chat nahi hai — sirf mic button touch controls me rahega */
-    /* Challenge / friend notification: match ke andar JS se hide hote hain;
-       agar kabhi dikhein bhi to upar ki patti me, FIRE ke upar kabhi nahi */
-    #mpChallenge { top:52px; bottom:auto; width:94vw; padding:9px 12px; }
-    #mpFriendNote { top:116px; bottom:auto; width:94vw; padding:9px 12px; }
-    /* Kill feed / ping / badge: HUD pointer-events none hai, touch block nahi hoga */
-    #mpFeed, #mpPing, #mpBadge { pointer-events:none; }
-    .overlay h1 { font-size:28px; letter-spacing:7px; }
-    .overlay p { font-size:12px; }
-    #armory { padding:22px 12px; }
-    #armory h1 { font-size:24px; letter-spacing:7px; }
-    #gunGrid { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:11px; }
-    #moveStick { left:max(18px,var(--sal)); bottom:max(18px, env(safe-area-inset-bottom)); width:108px; height:108px; }
-    .fireBtn { right:max(20px,var(--sar)); bottom:max(28px, env(safe-area-inset-bottom)); width:84px; height:84px; font-size:13px; }
-    .stick i { width:48px; height:48px; margin:-24px 0 0 -24px; }
-    /* Side buttons (MIC/R/LIGHT/ARM/II): FIRE ke just upar ek compact column —
-       chhoti height par bhi screen ke bahar nahi jayenge, koi overlap nahi */
-    .tbtns { right:max(10px,var(--sar)); bottom:124px; gap:7px; max-height:calc(100dvh - 170px); overflow:hidden; }
-    .tbtn, .micBtn { width:46px; height:46px; font-size:10px; flex:0 0 auto; }
-    .tbtn.hidden, .micBtn.hidden { display:none !important; }
-  }
   /* ---------- MULTIPLAYER ---------- */
   .mpRow { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
   .mpRow label { flex:0 0 74px; font-size:10px; letter-spacing:2px; color:var(--dim); text-transform:uppercase; }
@@ -511,12 +395,12 @@
                       margin:-1px 0 0 -15px; background:currentColor; border-radius:2px; transform:rotate(-45deg); }
   .micBtn.muted .micSlash { display:block; }
   .micBtn.muted svg { opacity:.45; }
-  #mpFeed { position:absolute; top:70px; right:22px; display:flex; flex-direction:column; gap:5px; align-items:flex-end; }
-  #mpPing { position:absolute; top:44px; left:22px; padding:5px 11px; border-radius:3px; font-size:10px; letter-spacing:1px;
+  #mpFeed { position:absolute; top:calc(max(14px,var(--sat)) + 56px); right:max(22px,var(--sar)); display:flex; flex-direction:column; gap:5px; align-items:flex-end; }
+  #mpPing { position:absolute; top:calc(max(14px,var(--sat)) + 30px); left:max(22px,var(--sal)); padding:5px 11px; border-radius:3px; font-size:10px; letter-spacing:1px;
     color:var(--good); background:var(--panel); border:1px solid var(--line); }
   #mpFeed .row { padding:6px 11px; border-radius:3px; font-size:11px; color:#cfd6e4;
                  background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--acc); }
-  #mpBadge { position:absolute; top:14px; left:22px; padding:7px 13px; border-radius:3px; font-size:10px; letter-spacing:2px;
+  #mpBadge { position:absolute; top:max(14px,var(--sat)); left:max(22px,var(--sal)); padding:7px 13px; border-radius:3px; font-size:10px; letter-spacing:2px;
              color:var(--info); background:var(--panel); border:1px solid var(--line); }
   /* ---------- FRIENDS sidebar ---------- */
   .mpLayout { display:grid; grid-template-columns:250px 1fr; gap:18px; align-items:start; }
@@ -536,6 +420,176 @@
   .reqBadge { display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px; padding:0 5px;
               border-radius:9px; background:var(--acc); color:#141005; font-size:10px; font-weight:700; font-family:'Inter',sans-serif; }
   @media (max-width:820px) { .mpLayout { grid-template-columns:1fr; } }
+  /* ===== MOBILE / DESKTOP responsive block (sabse last: base rules ko override kare) ===== */
+  /* ============================================================
+     MOBILE / TABLET LAYOUT — sab kuch safe-area ke andar.
+     Rule: koi bhi cheez screen se bahar ya ek doosre ke upar nahi.
+     Control sizes dvh se scale hote hain, isliye 360px height wale
+     chhote landscape phones par bhi column cut nahi hota.
+     ============================================================ */
+
+  /* --- Compact lobby (landscape phones + chhote tablets) --- */
+  @media (max-width:1024px) {
+    #lobby { padding:max(12px,var(--sat)) max(16px,var(--sar)) max(12px,var(--sab)) max(16px,var(--sal)); }
+    .lobbyTop { padding-bottom:9px; gap:10px; align-items:center; }
+    .brandMark { font-size:24px; letter-spacing:6px; }
+    .brandMark::after { margin-top:5px; height:2px; width:32px; }
+    .brandSub { font-size:8.5px; letter-spacing:2.5px; margin-top:4px; }
+    .brandNet { margin-top:5px; font-size:8px; letter-spacing:1.6px; gap:5px; }
+    .brandNet::before { width:5px; height:5px; }
+    .walletWrap { gap:14px; } .wallet { font-size:8px; } .wallet b { font-size:16px; }
+    .profileBtn { padding:5px 10px 5px 7px; gap:8px; max-width:44vw; }
+    .profileBtn .avatar { width:28px; height:28px; font-size:13px; }
+    .profileBtn .pName { font-size:12px; max-width:104px; }
+    .profileBtn .pUid { font-size:8.5px; letter-spacing:1px; }
+    .profileBtn .pHint { display:none; }
+    .lobbyBody { padding:10px 4px; align-items:flex-start; }
+    .lobbyBottom { padding-top:10px; gap:10px; }
+    .lobbyActions { width:100%; justify-content:center; }
+    .lobbyActions .btn { padding:10px 16px; font-size:13px; letter-spacing:2px; flex:0 1 auto; }
+    .picker { padding:max(10px,var(--sat)) max(10px,var(--sar)) max(10px,var(--sab)) max(10px,var(--sal)); }
+    .modalBox { width:100%; max-width:620px; padding:16px;
+                max-height:calc(100dvh - max(20px,var(--sat)) - max(20px,var(--sab))); }
+    .modalBox.wide { width:100%; max-width:980px; max-height:calc(100dvh - max(20px,var(--sat)) - max(20px,var(--sab))); padding:14px; }
+    .modalBox h2 { font-size:16px; letter-spacing:3px; margin-bottom:14px; }
+    .ctrlGrid { grid-template-columns:1fr; }
+    .overlay { padding:max(18px,var(--sat)) max(16px,var(--sar)) max(18px,var(--sab)) max(16px,var(--sal));
+               overflow-y:auto; justify-content:center; }
+    .overlay h1 { font-size:26px; letter-spacing:6px; }
+    .overlay p { font-size:12px; }
+    #armory { padding:max(14px,var(--sat)) 10px max(14px,var(--sab)); justify-content:flex-start; }
+    .mpLayout { grid-template-columns:1fr; }
+    .mpSide { order:2; }
+    /* Modal rows: narrow screen par wrap + shrink — kuch bahar nahi jayega */
+    .mpRow { flex-wrap:wrap; row-gap:8px; }
+    .mpRow label { flex:0 0 auto; width:64px; font-size:9px; letter-spacing:1.2px; }
+    .mpRow input { min-width:0; flex:1 1 120px; }
+    .mpRow .btn { flex:0 0 auto; }
+    .mpRoster .row, .frRow { flex-wrap:wrap; row-gap:6px; }
+    .mpRoster .row .tm { margin-left:0; }
+    .frAct { margin-left:auto; flex-wrap:wrap; justify-content:flex-end; }
+    .frRow .nm { flex:1 1 90px; }
+    #mpModes .lcard, #lbModes .lcard { width:100%; }
+    #mpScreen .modalBox, #mpLobby .modalBox { overflow-x:hidden; }
+  }
+
+  @media (max-width:820px) {
+    .pickGrid { grid-template-columns:1fr; gap:10px; width:100%; }
+    .pick { min-height:0; padding:13px 15px; }
+    .pick img { height:38px; width:116px; }
+    .lobbyGrid.mode, .lobbyGrid.map { grid-template-columns:1fr; }
+    .lobbyActions { flex-direction:column; gap:8px; }
+    .lobbyActions .btn { width:100%; flex:1 1 auto; }
+    #gunGrid { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  }
+
+  /* HUD + touch layout: phone/tablet (coarse pointer) par har width me.
+     Isse 900-1200px wale bade touch screens par bhi HUD joystick/FIRE se nahi takrata. */
+  @media (max-width:1024px), (pointer: coarse) {
+    /* --- HUD: top strip + left/right clusters, kuch overlap nahi --- */
+    #topbar { top:max(6px,var(--sat)); left:max(6px,var(--sal)); right:max(6px,var(--sar)); transform:none;
+              justify-content:center; }
+    .stat { padding:3px 8px; min-width:0; }
+    .stat span { font-size:6.5px; letter-spacing:1px; }
+    .stat b { font-size:12px; }
+    #hpWrap { left:max(8px,var(--sal)); top:calc(max(6px,var(--sat)) + 40px); bottom:auto;
+              width:112px; padding:5px 9px; font-size:9.5px; }
+    #ammoWrap { left:max(8px,var(--sal)); top:calc(max(6px,var(--sat)) + 82px); bottom:auto; padding:4px 9px; }
+    #ammo { font-size:16px; }
+    #waveWrap { right:max(8px,var(--sar)); top:calc(max(6px,var(--sat)) + 40px); bottom:auto; padding:5px 9px; }
+    #waveWrap b { font-size:15px; }
+    /* ONLINE badge + ping: left column me ammo ke neeche (wave panel alag rehta hai) */
+    #mpBadge { top:calc(max(6px,var(--sat)) + 136px); left:max(8px,var(--sal)); right:auto; padding:4px 9px; font-size:8.5px; }
+    #mpPing { top:calc(max(6px,var(--sat)) + 160px); left:max(8px,var(--sal)); right:auto; padding:4px 9px; font-size:8.5px; }
+    /* Kill feed top-center me — left/right clusters se alag */
+    #mpFeed { top:calc(max(6px,var(--sat)) + 40px); left:50%; right:auto; transform:translateX(-50%);
+              align-items:center; max-width:52vw; }
+    #mpFeed .row { font-size:9.5px; padding:3px 8px; }
+    #mpFeed .row:nth-child(n+3) { display:none; }
+    #mpFeed, #mpPing, #mpBadge { pointer-events:none; }
+
+    /* --- Invite / friend popup: bottom-center, safe-area ke andar --- */
+    #mpChallenge, #mpFriendNote { left:50%; right:auto; transform:translateX(-50%);
+      top:auto; width:min(94vw,520px); padding:10px 12px; }
+    #mpFriendNote { bottom:calc(max(8px,var(--sab)) + 8px); }
+    #mpChallenge  { bottom:calc(max(8px,var(--sab)) + 104px); }
+  }
+
+  @media (max-width:360px) and (orientation:portrait) {
+    .fsPill { padding:8px; border-radius:50%; }
+    .fsPill span { display:none; }
+    .fsPill svg { width:16px; height:16px; }
+  }
+
+  /* Portrait phone: lobby buttons stack, feed left column me */
+  @media (max-width:820px) and (orientation:portrait) {
+    .lobbyTop { align-items:center; }
+    .brand { text-align:center; }
+    .brandMark { font-size:28px; text-align:center; }
+    .brandMark::after { margin-left:auto; margin-right:auto; }
+    #mpFeed { left:max(8px,var(--sal)); right:auto; transform:none; align-items:flex-start; max-width:64vw;
+              top:calc(max(6px,var(--sat)) + 190px); }
+  }
+
+  /* ---------- TOUCH CONTROLS — grid, kabhi clip nahi ---------- */
+  @media (max-width:1024px), (pointer: coarse) {
+    #touch {
+      --fire: clamp(58px, 20dvh, 86px);
+      --ctl:  clamp(36px, 11dvh, 48px);
+      --stickSize: clamp(84px, 25dvh, 118px);
+      --pad: max(10px, var(--sab));
+    }
+    #moveStick { width:var(--stickSize); height:var(--stickSize); }
+    #mvHint { width:var(--stickSize); height:var(--stickSize);
+              left:max(14px,var(--sal)); bottom:var(--pad); }
+    .stick i { width:44%; height:44%; margin:-22% 0 0 -22%; }
+    .fireBtn { right:max(12px,var(--sar)); bottom:var(--pad); width:var(--fire); height:var(--fire);
+               font-size:clamp(11px,3.4dvh,15px); }
+    /* 5 buttons 2-column grid me FIRE ke upar — 3 rows, screen ke andar */
+    .tbtns { right:max(8px,var(--sar)); bottom:calc(var(--pad) + var(--fire) + 18px);
+             display:grid; grid-template-columns:repeat(2, var(--ctl)); gap:8px;
+             max-height:none; overflow:visible; }
+    .tbtn, .micBtn { width:var(--ctl); height:var(--ctl); }
+    .tbtn svg, .micBtn svg { width:52%; height:52%; }
+    .fsPill { bottom:calc(max(6px,var(--sab)) + 2px); }
+  }
+
+  /* Bahut chhoti landscape height (360px class): aur compact */
+  @media (orientation:landscape) and (max-height:420px) {
+    #touch { --fire: clamp(54px, 19dvh, 70px); --ctl: clamp(34px, 10.5dvh, 42px);
+             --stickSize: clamp(78px, 24dvh, 96px); }
+    #mvHint { width:var(--stickSize); height:var(--stickSize); }
+    .tbtns { gap:6px; }
+    #topbar { top:max(4px,var(--sat)); }
+    .stat { padding:2px 7px; }
+    .stat span { font-size:6px; } .stat b { font-size:11px; }
+    #hpWrap { top:calc(max(4px,var(--sat)) + 32px); }
+    #ammoWrap { top:calc(max(4px,var(--sat)) + 72px); }
+    #waveWrap { top:calc(max(4px,var(--sat)) + 32px); }
+    #mpBadge { top:calc(max(4px,var(--sat)) + 124px); }
+    #mpPing { top:calc(max(4px,var(--sat)) + 146px); }
+    #mpFeed { top:calc(max(4px,var(--sat)) + 34px); }
+    .splashLogo { font-size:32px; letter-spacing:6px; }
+    .spLoad { bottom:max(8px,var(--sab)); }
+    .spFoot { font-size:8px; letter-spacing:1px; }
+    .overlay h1 { font-size:22px; }
+  }
+
+  /* ---------- DESKTOP: same polish, chhoti window par bhi sab fit ----------
+     Icon buttons desktop par bhi dikhte hain (mouse se click ya keyboard
+     shortcut R / L / F / P). Joystick aur FIRE sirf touch par. */
+  .no-touch .stick, .no-touch .fireBtn { display:none !important; }
+  .no-touch .tbtns { right:max(22px,var(--sar)); bottom:96px; display:flex; flex-direction:column; gap:9px; }
+  .no-touch .tbtn, .no-touch .micBtn { width:46px; height:46px; }
+  .no-touch .tbtn svg, .no-touch .micBtn svg { width:20px; height:20px; }
+  @media (min-width:821px) and (max-height:700px) {
+    .no-touch .tbtns { bottom:82px; gap:7px; }
+    .no-touch .tbtn, .no-touch .micBtn { width:42px; height:42px; }
+    .overlay h1 { font-size:30px; }
+    .modalBox, .modalBox.wide { max-height:calc(100dvh - 40px); }
+    #armory { padding:18px; }
+  }
+
 </style>
 </head>
 <body>
@@ -750,9 +804,10 @@
       <div><kbd>F</kbd><span>Flashlight</span></div>
       <div><kbd>TAB</kbd><span>Armory</span></div>
       <div><kbd>P</kbd><span>Pause</span></div>
+      <div><kbd>SHIFT</kbd>+<kbd>F</kbd><span>Fullscreen (URL bar hide)</span></div>
       <div><kbd>ESC</kbd><span>Back</span></div>
     </div>
-    <p class="tip">Andhera hi tumhara dushman hai — sirf flashlight cone ke andar rang dikhta hai. Bots goli ki awaaz sunte hain, line-of-sight se dekhte hain aur raasta banaate hain. Kills se credits kamao aur armory me apni gun upgrade karo.</p>
+    <p class="tip"><b>Mobile:</b> screen ke left aadhe hisse me jahan bhi ungli rakhoge, wahin joystick ban jayega — jitna door kheencho utni tez chaloge. Right side FIRE hai.<br><br>Andhera hi tumhara dushman hai — sirf flashlight cone ke andar rang dikhta hai. Bots goli ki awaaz sunte hain, line-of-sight se dekhte hain aur raasta banaate hain. Kills se credits kamao aur armory me apni gun upgrade karo.</p>
     <button class="btn" id="howtoClose">Close</button>
   </div>
 </div>
@@ -785,6 +840,8 @@
 </div>
 
 <div id="touch" class="hidden">
+  <!-- Idle hint (bottom-left). Asli joystick touch karne par wahin banta hai. -->
+  <div id="mvHint" aria-hidden="true"></div>
   <div class="stick" id="moveStick"><i></i></div>
   <button class="fireBtn" id="fireBtn">FIRE</button>
   <div class="tbtns">
@@ -1754,6 +1811,8 @@ window.addEventListener('keydown', e => {
     if (G.running && !G.over) togglePause();
     return;
   }
+  // Shift+F = fullscreen (plain F flashlight hai)
+  if (e.code === 'KeyF' && e.shiftKey) { e.preventDefault(); toggleFullscreen(); return; }
   if (e.code === 'KeyF' && G.running) toggleLight();
   if (e.code === 'KeyR' && G.running) startReload();
   if (e.code === 'KeyP' && G.running) togglePause();
@@ -1782,39 +1841,130 @@ window.addEventListener('contextmenu', e => e.preventDefault());
 const touch = { mv: { on: false, x: 0, y: 0 }, aim: { on: false, ang: 0 }, firing: false, faceAng: null };
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
 
-function bindStick(el, obj, isAim) {
-  const knob = el.querySelector('i');
-  let id = null, cx = 0, cy = 0, R = 46;
-  const reset = () => { obj.on = false; if (!isAim) { obj.x = 0; obj.y = 0; } knob.style.transform = ''; el.classList.remove('on'); };
-  const move = (px, py) => {
-    let dx = px - cx, dy = py - cy;
-    const l = Math.hypot(dx, dy);
-    if (l > R) { dx = dx / l * R; dy = dy / l * R; }
-    knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-    if (isAim) {
-      obj.on = true;
-      if (l > 6) obj.ang = Math.atan2(dy, dx);
-    } else {
-      const nx = dx / R, ny = dy / R;
-      if (Math.hypot(nx, ny) > 0.16) { obj.on = true; obj.x = nx; obj.y = ny; obj.ang = Math.atan2(ny, nx); }
-      else reset();
-    }
-  };
-  el.addEventListener('touchstart', e => {
-    e.preventDefault();
-    const t = e.changedTouches[0]; id = t.identifier;
-    const r = el.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2;
-    R = r.width * 0.38;
-    el.classList.add('on');
-    move(t.clientX, t.clientY);
-  }, { passive: false });
-  el.addEventListener('touchmove', e => {
-    for (const t of e.changedTouches) if (t.identifier === id) { e.preventDefault(); move(t.clientX, t.clientY); }
-  }, { passive: false });
-  const end = e => { for (const t of e.changedTouches) if (t.identifier === id) { id = null; reset(); } };
-  el.addEventListener('touchend', end);
-  el.addEventListener('touchcancel', end);
+/* ---------- FLOATING MOVE JOYSTICK (professional mobile style) ----------
+   Left half me jahan bhi ungli lagao (HUD/buttons chhod kar) — wahin base
+   ban jata hai aur knob ungli follow karta hai. Ungli uthate hi stick
+   apni jagah gayab ho jata hai. Idle par bottom-left me halka hint rehta hai.
+   Right half FIRE/aim ke liye hai, wahan movement stick nahi khulta.          */
+const mvStick = { id: null, ox: 0, oy: 0, cx: 0, cy: 0, R: 46, el: null, knob: null, hint: null, hideT: 0 };
+
+// Ye cheezein touch rokte hain (HUD panels + sab interactive UI)
+const MV_BLOCK_SEL = '.tbtns, .tbtn, .micBtn, .fireBtn, .fsPill, #fsTip, #mpChallenge, #mpFriendNote';
+const MV_HUD_SEL = ['#topbar', '#hpWrap', '#ammoWrap', '#waveWrap', '#mpBadge', '#mpPing', '#mpFeed'];
+
+function mvVisible(el) {
+  if (!el) return false;
+  const cs = getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 1 && r.height > 1;
 }
+function mvInRect(x, y, r, pad) {
+  return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+}
+// Touch kab accept karni chahiye? (left half + koi UI nahi + match chal raha ho)
+function mvBlocked(x, y) {
+  if (!G || !G.running || G.paused || G.over) return true;
+  if (x >= window.innerWidth * 0.5) return true;             // right half = FIRE side
+  if (x < 4 && y > 0) return true;
+  for (const sel of ['.screen:not(.hidden)', '.overlay:not(.hidden)']) {
+    const el = document.querySelector(sel);
+    if (mvVisible(el)) return true;
+  }
+  const uiEls = document.querySelectorAll(MV_BLOCK_SEL);
+  for (const el of uiEls) if (mvVisible(el) && mvInRect(x, y, el.getBoundingClientRect(), 6)) return true;
+  for (const sel of MV_HUD_SEL) {
+    const el = document.querySelector(sel);
+    if (mvVisible(el) && mvInRect(x, y, el.getBoundingClientRect(), 6)) return true;
+  }
+  return false;
+}
+function mvSafe() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = n => parseFloat(cs.getPropertyValue(n)) || 0;
+  return { t: v('--sat'), b: v('--sab'), l: v('--sal'), r: v('--sar') };
+}
+function mvShow(x, y) {
+  const el = mvStick.el; if (!el) return;
+  const w = el.offsetWidth || 112;
+  const R = w / 2, safe = mvSafe(), pad = 6;
+  // Touch origin yaad rakho: base screen ke andar clamp hota hai, par movement
+  // direction ungli ke asli origin se nikalta hai (edge par bhi natural feel).
+  mvStick.ox = x; mvStick.oy = y;
+  mvStick.cx = Math.min(Math.max(x, R + safe.l + pad), window.innerWidth - R - safe.r - pad);
+  mvStick.cy = Math.min(Math.max(y, R + safe.t + pad), window.innerHeight - R - safe.b - pad);
+  mvStick.R = w * 0.36;
+  el.style.left = mvStick.cx + 'px';
+  el.style.top = mvStick.cy + 'px';
+  mvStick.knob.style.transform = '';
+  el.classList.add('on');
+  if (mvStick.hint) mvStick.hint.classList.add('hide');
+  clearTimeout(mvStick.hideT);
+}
+function mvMove(x, y) {
+  if (mvStick.id === null) return;
+  // Movement vector: ungli origin se (clamped base se nahi)
+  const mx = x - mvStick.ox, my = y - mvStick.oy;
+  const ml = Math.hypot(mx, my);
+  const mag = Math.min(1, ml / mvStick.R);
+  const nx = ml > 0.0001 ? mx / ml : 0, ny = ml > 0.0001 ? my / ml : 0;
+  // Knob ka visual offset: base center se, R tak clamp
+  let kx = x - mvStick.cx, ky = y - mvStick.cy;
+  const kl = Math.hypot(kx, ky);
+  if (kl > mvStick.R) { kx = kx / kl * mvStick.R; ky = ky / kl * mvStick.R; }
+  mvStick.knob.style.transform = 'translate(' + kx.toFixed(1) + 'px,' + ky.toFixed(1) + 'px)';
+  if (mag > 0.16) {
+    touch.mv.on = true; touch.mv.x = nx * mag; touch.mv.y = ny * mag; touch.mv.ang = Math.atan2(ny, nx);
+  } else {
+    touch.mv.on = false; touch.mv.x = 0; touch.mv.y = 0;
+  }
+}
+function mvStop() {
+  mvStick.id = null;
+  touch.mv.on = false; touch.mv.x = 0; touch.mv.y = 0;
+  if (mvStick.knob) mvStick.knob.style.transform = '';
+  if (mvStick.el) mvStick.el.classList.remove('on');
+  if (mvStick.hint) mvStick.hint.classList.remove('hide');
+}
+function mvStartFrom(e) {
+  if (!isTouch || mvStick.id !== null) return;
+  const t = e.changedTouches ? e.changedTouches[0] : e;
+  if (!t || t.clientX === undefined) return;
+  if (mvBlocked(t.clientX, t.clientY)) return;
+  mvStick.id = e.changedTouches ? t.identifier : 'mouse';
+  mvShow(t.clientX, t.clientY);
+  mvMove(t.clientX, t.clientY);
+  if (e.cancelable) e.preventDefault();
+}
+function mvMoveFrom(e) {
+  if (mvStick.id === null) return;
+  if (e.changedTouches) {
+    for (const t of e.changedTouches) if (t.identifier === mvStick.id) { if (e.cancelable) e.preventDefault(); mvMove(t.clientX, t.clientY); }
+  } else { mvMove(e.clientX, e.clientY); }
+}
+function mvEndFrom(e) {
+  if (mvStick.id === null) return;
+  if (!e.changedTouches) { mvStop(); return; }
+  for (const t of e.changedTouches) if (t.identifier === mvStick.id) mvStop();
+}
+function mvInit() {
+  mvStick.el = $('moveStick');
+  mvStick.hint = $('mvHint');
+  if (mvStick.el) mvStick.knob = mvStick.el.querySelector('i');
+  window.addEventListener('touchstart', mvStartFrom, { passive: false });
+  window.addEventListener('touchmove', mvMoveFrom, { passive: false });
+  window.addEventListener('touchend', mvEndFrom, { passive: false });
+  window.addEventListener('touchcancel', mvEndFrom, { passive: false });
+  // Mouse/pen fallback (desktop testing) — sirf jab touch na ho
+  window.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') mvStartFrom(e); }, { passive: false });
+  window.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' && e.buttons) mvMoveFrom(e); }, { passive: false });
+  window.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') mvEndFrom(e); });
+  window.addEventListener('pointercancel', () => mvStop());
+  window.addEventListener('blur', mvStop);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) mvStop(); });
+  window.addEventListener('resize', () => mvStop());
+}
+
 // on-screen action buttons — also fire on touchstart so no ghost mouse click leaks through
 function tbtn(id, fn) {
   const el = $(id);
@@ -1843,6 +1993,7 @@ function resetGame() {
     MAP = MAPS[selectedMap]; MODE = MODES[selectedMode];
     genMap();
   }
+  if (typeof mvStop === 'function') mvStop();
   P.x = (COLS >> 1) * TILE + TILE / 2; P.y = (ROWS >> 1) * TILE + TILE / 2;
   P.ang = 0; P.hp = P.maxHp; P.alive = true; P.light = true;
   P.magSize = effMagSize(P.weapon); P.mag = P.magSize; P.ammo = P.magSize * 4; P.reloading = 0; P.shootCd = 0; P.kick = 0;
@@ -1854,13 +2005,19 @@ function resetGame() {
   $('pauseScreen').classList.add('hidden'); $('lobby').classList.add('hidden');
   $('teamChip').classList.toggle('hidden', !isTDM());
   $('scoreChip').classList.toggle('hidden', isTDM());
-  $('touch').classList.toggle('hidden', !isTouch);
+  // Controls har device par: touch par joystick + FIRE, desktop par sirf icon buttons
+  const _touchWrap = $('touch');
+  if (_touchWrap) {
+    _touchWrap.classList.remove('hidden');
+    _touchWrap.classList.toggle('no-touch', !isTouch);
+  }
   // Mic UI sirf ONLINE match me dikhega — single-player me button gayab,
   // taaki dead button na dikhe aur column chhota rahe (overlap nahi hoga)
   const _mic = $('tMic'); if (_mic) _mic.classList.toggle('hidden', !MP);
   G.camX = P.x; G.camY = P.y;
   G.running = true; G.over = false; G.paused = false;
   touch.firing = false; touch.faceAng = 0;
+  if (typeof mvStop === 'function') mvStop();
   tryLandscapeFullscreen();
   $('mpBadge').classList.toggle('hidden', !MP);
   $('mpPing').classList.toggle('hidden', !MP);
@@ -1906,7 +2063,7 @@ function toggleLight() { P.light = !P.light; }
 function togglePause() {
   if (G.over) return;
   G.paused = !G.paused;
-  if (G.paused) $('pauseScreen').classList.remove('hidden');
+  if (G.paused) { if (typeof mvStop === 'function') mvStop(); $('pauseScreen').classList.remove('hidden'); }
   else $('pauseScreen').classList.add('hidden');
 }
 function startReload() {
@@ -3653,6 +3810,7 @@ function showScreen(id) {
 function showLobby() {
   unlockLandscapeNow();   // lobby = asal portrait/free mode wapas
   G.running = false; G.armory = false;
+  if (typeof mvStop === 'function') mvStop();
   touch.mv.on = false; touch.aim.on = false;
   $('touch').classList.add('hidden');
   renderLobby(); showScreen('lobby');
@@ -4122,17 +4280,64 @@ function voiceAttachRemoteAudio(pid, stream) {
   if (!el) {
     el = document.createElement('audio');
     el.autoplay = true; el.playsInline = true;
+    el.setAttribute('playsinline', '');
     el.style.display = 'none';
     document.body.appendChild(el);
     Voice.remoteEl[pid] = el;
   }
   if (el.srcObject !== stream) el.srcObject = stream;
+  try { el.play().catch(() => {}); } catch (_) {}
 }
-function voiceNewPC(pid) {
+// Transceiver se aane wale track ke saath koi MediaStream attached nahi hota —
+// isliye track ko khud ek stream me daal kar audio element se jodte hain.
+function voiceAttachRemoteTrack(pid, track) {
+  if (!track) return;
+  let el = Voice.remoteEl[pid];
+  if (!el) voiceAttachRemoteAudio(pid, new MediaStream());
+  el = Voice.remoteEl[pid];
+  let stream = el.srcObject;
+  if (!(stream instanceof MediaStream)) { stream = new MediaStream(); el.srcObject = stream; }
+  if (!stream.getTracks().some(t => t.id === track.id)) stream.addTrack(track);
+  try { el.play().catch(() => {}); } catch (_) {}
+}
+// Mic band hone par bhi ek "chup" audio track bhejte hain. Isse dono taraf
+// negotiation aur stream association shuru se hi banti hai; mic on karne par
+// bas sender ka track badal jata hai (koi naya negotiation nahi).
+let _voiceSilent = null;
+function voiceSilentStream() {
+  if (_voiceSilent) return _voiceSilent;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    const ctx = new AC();
+    const dest = ctx.createMediaStreamDestination();
+    const gain = ctx.createGain();
+    gain.gain.value = 0;              // poori chupp
+    gain.connect(dest);
+    // Kuch source na hone par bhi dest stream ka track live rehta hai
+    _voiceSilent = { ctx, stream: dest.stream, track: dest.stream.getAudioTracks()[0] };
+  } catch (_) { _voiceSilent = null; }
+  return _voiceSilent;
+}
+function voiceNewPC(pid, asOfferer) {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
   Voice.pcs[pid] = pc;
+  // Sirf OFFER karne wala transceiver pehle banata hai (silent track ke saath).
+  // Answer dene wala transceiver remote offer se hi le leta hai — warna answer
+  // 'recvonly' ban jata hai aur offerer ko remote audio milta hi nahi.
+  pc.__audioTx = null;
+  if (asOfferer) {
+    const sil = voiceSilentStream();
+    try {
+      if (sil && sil.track) pc.__audioTx = pc.addTransceiver(sil.track, { direction: 'sendrecv', streams: [sil.stream] });
+      else pc.__audioTx = pc.addTransceiver('audio', { direction: 'sendrecv' });
+    } catch (_) { pc.__audioTx = null; }
+  }
   pc.onicecandidate = e => { if (e.candidate) Net.send({ t: 'voiceSignal', to: pid, kind: 'ice', data: e.candidate.toJSON() }); };
-  pc.ontrack = e => { if (e.streams && e.streams[0]) voiceAttachRemoteAudio(pid, e.streams[0]); };
+  pc.ontrack = e => {
+    if (e.streams && e.streams[0]) voiceAttachRemoteAudio(pid, e.streams[0]);
+    else voiceAttachRemoteTrack(pid, e.track);
+  };
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') voiceClosePC(pid); };
   return pc;
 }
@@ -4142,12 +4347,24 @@ function voiceClosePC(pid) {
   const el = Voice.remoteEl[pid];
   if (el) { try { el.remove(); } catch (_) {} delete Voice.remoteEl[pid]; }
 }
+function voiceSetSenders(pc) {
+  if (!pc || !pc.__audioTx || !pc.__audioTx.sender) return;
+  const real = Voice.stream ? Voice.stream.getAudioTracks()[0] : null;
+  const sil = voiceSilentStream();
+  const use = Voice.muted ? (sil && sil.track ? sil.track : null) : (real || (sil && sil.track) || null);
+  try { pc.__audioTx.sender.replaceTrack(use); } catch (_) {}
+}
+// Sirf chhote pid wala offer karta hai — dono taraf offer clash (glare) nahi hoga.
+function voiceShouldOffer(pid) { return String(MP_PID) < String(pid); }
 async function voiceOfferTo(pid) {
   if (!MP || !MP.roster || !MP.roster.some(r => r.pid === pid)) return;
+  if (!voiceShouldOffer(pid)) return;
   let pc = Voice.pcs[pid];
-  if (!pc) pc = voiceNewPC(pid);
+  if (!pc) pc = voiceNewPC(pid, true);
+  // Pehle se negotiation chal rahi ho to naya offer mat bhejo
+  if (pc.signalingState && pc.signalingState !== 'stable' && pc.currentRemoteDescription) return;
   try {
-    if (Voice.stream) Voice.stream.getTracks().forEach(tr => { try { pc.addTrack(tr, Voice.stream); } catch (_) {} });
+    voiceSetSenders(pc);
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     Net.send({ t: 'voiceSignal', to: pid, kind: 'offer', data: pc.localDescription });
@@ -4157,10 +4374,16 @@ async function voiceOnSignal(m) {
   if (!m || !m.from || m.from === MP_PID) return;
   if (m.kind === 'offer') {
     if (!MP) return;   // match ke bahar voice nahi — lobby me sirf text chat hai
-    let pc = Voice.pcs[m.from] || voiceNewPC(m.from);
+    let pc = Voice.pcs[m.from] || voiceNewPC(m.from, false);
     try {
-      if (Voice.stream) Voice.stream.getTracks().forEach(tr => { try { pc.addTrack(tr, Voice.stream); } catch (_) {} });
       await pc.setRemoteDescription(m.data);
+      // Remote offer se aaya transceiver hi apna sender banta hai — sendrecv rakho
+      if (!pc.__audioTx) {
+        const txs = pc.getTransceivers ? pc.getTransceivers() : [];
+        pc.__audioTx = txs.find(t => (t.receiver && t.receiver.track && t.receiver.track.kind === 'audio') || (t.sender && t.sender.track && t.sender.track.kind === 'audio')) || txs[0] || null;
+      }
+      if (pc.__audioTx) { try { pc.__audioTx.direction = 'sendrecv'; } catch (_) {} }
+      voiceSetSenders(pc);
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
       Net.send({ t: 'voiceSignal', to: m.from, kind: 'answer', data: pc.localDescription });
@@ -4189,17 +4412,16 @@ function voiceStop() {
   voiceBtnUpdate();
 }
 async function voiceToggleMic() {
+  const sil = voiceSilentStream();
+  if (sil && sil.ctx && sil.ctx.state === 'suspended') { try { await sil.ctx.resume(); } catch (_) {} }
   if (Voice.muted) {
     try {
       const stream = await voiceEnsureStream();
       stream.getTracks().forEach(tr => { tr.enabled = true; });
       Voice.muted = false;
-      // Pehle se connected peers ko apna track bhejo
-      Object.keys(Voice.pcs).forEach(pid => {
-        const pc = Voice.pcs[pid];
-        try { stream.getTracks().forEach(tr => pc.addTrack(tr, stream)); } catch (_) {}
-      });
-      if (MP && MP.roster) for (const r of MP.roster) if (r.pid !== MP_PID && !Voice.pcs[r.pid]) voiceOfferTo(r.pid);
+      // Pehle se bane peers ko naya track sender me daal do (renegotiation nahi)
+      Object.keys(Voice.pcs).forEach(pid => voiceSetSenders(Voice.pcs[pid]));
+      if (MP && MP.roster) for (const r of MP.roster) if (r.pid !== MP_PID && !Voice.pcs[r.pid] && voiceShouldOffer(r.pid)) voiceOfferTo(r.pid);
       pushFeed('MIC ON');
     } catch (_) {
       Voice.muted = true;
@@ -4208,6 +4430,8 @@ async function voiceToggleMic() {
   } else {
     Voice.muted = true;
     if (Voice.stream) Voice.stream.getTracks().forEach(tr => { tr.enabled = false; });
+    // Remote ko bhejna band (track hata do, connection bana rehta hai)
+    Object.keys(Voice.pcs).forEach(pid => voiceSetSenders(Voice.pcs[pid]));
     pushFeed('MIC MUTED');
   }
   voiceBtnUpdate();
@@ -4477,8 +4701,8 @@ $('modeBtn').onclick     = () => { buildModeCards(); showScreen('modeSel'); };
 $('mapBtn').onclick      = () => { buildMapCards(); showScreen('mapSel'); };
 $('modeSelClose').onclick = () => { renderLobby(); showScreen('lobby'); };
 $('mapSelClose').onclick  = () => { renderLobby(); showScreen('lobby'); };
-// virtual sticks + touch buttons (only active on touch devices)
-bindStick($('moveStick'), touch.mv, false);
+// floating move joystick + touch buttons (only active on touch devices)
+mvInit();
 // FIRE button (right side): dabaye rakho to auto-fire, chhodo to band.
 (() => {
   const fb = $('fireBtn'); if (!fb) return;
@@ -4637,6 +4861,46 @@ window.addEventListener('online', () => {
     mpConnect(() => mpNote('Online. Friend search karo, ya Find Match dabao.'));
   }
 });
+// Read-only diagnostics (testing/debug ke liye) — game state bahar se dekhne ka safe window.
+window.__BLACKOUT = () => ({
+  running: !!(G && G.running), over: !!(G && G.over), paused: !!(G && G.paused),
+  player: { x: P.x, y: P.y, ang: P.ang },
+  mv: { on: touch.mv.on, x: touch.mv.x, y: touch.mv.y,
+        stickOpen: !!(mvStick && mvStick.id !== null) },
+  mp: !!MP, mpMode: MP ? MP.mode : null, lobby: MP_LOBBY ? MP_LOBBY.id : null,
+  net: { open: !!(Net.ws && Net.ws.readyState === 1), pid: MP_PID },
+  voice: {
+    muted: Voice.muted, started: Voice.started,
+    pcs: Object.keys(Voice.pcs).length,
+    states: Object.keys(Voice.pcs).map(k => Voice.pcs[k].connectionState || Voice.pcs[k].iceConnectionState || 'new'),
+    detail: Object.keys(Voice.pcs).map(k => ({
+      pid: k,
+      conn: Voice.pcs[k].connectionState,
+      ice: Voice.pcs[k].iceConnectionState,
+      sig: Voice.pcs[k].signalingState,
+      recv: Voice.pcs[k].__audioTx ? Voice.pcs[k].__audioTx.direction : null,
+    })),
+    remoteAudio: Object.keys(Voice.remoteEl).length,
+    local: Voice.stream ? Voice.stream.getAudioTracks().map(t => ({ enabled: t.enabled, ready: t.readyState })) : [],
+  },
+});
+// Mic test/diagnostic: RTP counters (audio really flow ho raha hai?)
+window.__BLACKOUT_AUDIO = async () => {
+  const res = {};
+  for (const pid of Object.keys(Voice.pcs)) {
+    const pc = Voice.pcs[pid];
+    try {
+      const stats = await pc.getStats();
+      let inBytes = 0, outBytes = 0;
+      stats.forEach(r => {
+        if (r.type === 'inbound-rtp' && r.kind === 'audio') inBytes += (r.bytesReceived || 0);
+        if (r.type === 'outbound-rtp' && r.kind === 'audio') outBytes += (r.bytesSent || 0);
+      });
+      res[pid] = { inBytes, outBytes };
+    } catch (_) { res[pid] = null; }
+  }
+  return res;
+};
 requestAnimationFrame(loop);
 })();
 </script>
