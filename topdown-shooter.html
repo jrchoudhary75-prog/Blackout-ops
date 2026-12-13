@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="BLACKOUT" />
 <meta name="theme-color" content="#05070c" />
+<!-- Add to Home Screen: standalone app, landscape (iPhone par fullscreen ka yahi raasta hai) -->
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icon.svg" />
+<link rel="icon" type="image/svg+xml" href="icon.svg" />
 <title>BLACKOUT — Top-Down Shooter</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -168,7 +174,7 @@
      transparent lobby se nahi jhalakne chahiye (koi overlap nahi). */
   body.menuMode #hud, body.menuMode #touch, body.menuMode #mvHint,
   body.menuMode #vit, body.menuMode #reloadNote, body.menuMode #hurt,
-  body.menuMode #rotateHint, body.menuMode #fsPill { display:none !important; }
+  body.menuMode #fsPill { display:none !important; }
   body.menuMode { cursor:default; }
   #lobby { display:flex; flex-direction:column; background:transparent; overflow:hidden;
            padding:0; font-size:13px; }
@@ -590,6 +596,14 @@
   #rotateHint .rot::after { content:''; position:absolute; right:-8px; top:50%; width:0; height:0; margin-top:-5px; border-left:8px solid var(--acc); border-top:5px solid transparent; border-bottom:5px solid transparent; }
   @keyframes rotPulse { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(90deg); } }
   @media (orientation:portrait) and (max-width:820px) { #rotateHint.show { display:flex; } }
+  /* Lobby portrait me poora screen dhakna galat hai — lobby dikhni chahiye,
+     isliye wahan hint ek chhota bottom banner banta hai. Match me full scrim. */
+  #rotateHint.soft { background:transparent; align-items:flex-end;
+    padding:0 14px calc(14px + env(safe-area-inset-bottom)); }
+  #rotateHint.soft > div { background:rgba(9,12,18,.94); border:1px solid var(--line2);
+    border-radius:4px; padding:12px 16px; max-width:430px;
+    box-shadow:0 10px 30px rgba(0,0,0,.55); }
+  #rotateHint.soft .rot { display:none; }
 
   /* ---------- MULTIPLAYER ---------- */
   .mpRow { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
@@ -898,6 +912,8 @@
     #armory { padding:18px; }
   }
 
+  .frSub { margin:12px 2px 6px; font-size:10px; letter-spacing:1.6px; color:var(--dim); font-weight:700; }
+  .st.off { color:#7b8799; }
 </style>
 </head>
 <body>
@@ -1201,12 +1217,16 @@
 
   <aside class="lbRight">
     <section class="lbPanel">
-      <div class="panelTag"><svg class="ic" aria-hidden="true"><use href="#i-swords"/></svg>PRACTICE MODE</div>
-      <button type="button" class="pick lbPick" id="modeBtn">
-        <svg class="ic pickIc" aria-hidden="true"><use href="#i-crosshair"/></svg>
-        <span class="pickTxt"><b id="modeVal">SURVIVAL</b><i id="modeSub">ENDLESS WAVES</i></span>
-        <svg class="ic chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-      </button>
+      <!-- PRACTICE MODE + ARENA sirf offline ke hain; online me ye block chhup jata hai
+           (QUEUE + FIND MATCH isi panel me rehte hain) -->
+      <div id="lbPracticeBlock">
+        <div class="panelTag"><svg class="ic" aria-hidden="true"><use href="#i-swords"/></svg>PRACTICE MODE</div>
+        <button type="button" class="pick lbPick" id="modeBtn">
+          <svg class="ic pickIc" aria-hidden="true"><use href="#i-crosshair"/></svg>
+          <span class="pickTxt"><b id="modeVal">SURVIVAL</b><i id="modeSub">ENDLESS WAVES</i></span>
+          <svg class="ic chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </button>
+      </div>
       <div class="panelTag" id="lbQueueTag" style="margin:7px 0 0"><svg class="ic" aria-hidden="true"><use href="#i-radio"/></svg>ONLINE QUEUE
         <span class="kindTag" id="lbRankTag">RANKED</span></div>
       <div class="seg" id="lbKindSeg" role="group" aria-label="Match type">
@@ -1225,9 +1245,13 @@
         <svg class="ic" aria-hidden="true"><use href="#i-wifi-off"/></svg>
         <span>Offline practice — koi rank, XP ya reward nahi. Online ke liye GO ONLINE dabao.</span>
       </div>
+      <div class="lbOfflineNote hidden" id="lbOnlineStageNote">
+        <svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>
+        <span>Online match ka arena server chunta hai. Practice mode + map chunne ke liye OFFLINE dabao.</span>
+      </div>
     </section>
 
-    <section class="lbPanel">
+    <section class="lbPanel" id="lbArenaPanel">
       <div class="panelTag"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>ARENA</div>
       <button type="button" class="pick lbPick" id="mapBtn">
         <span class="mapSw" id="mapSw"></span>
@@ -1469,7 +1493,7 @@
 <div id="rotateHint"><div>
   <div class="rot"></div>
   <div style="letter-spacing:3px;font-size:14px;font-weight:700">LANDSCAPE ME KHELO</div>
-  <p style="color:var(--mut);font-size:12px;line-height:1.7;margin-top:10px">Phone ko side me ghumao —<br>joystick + FIRE button wahi sahi dikhega.</p>
+  <p id="rotSub" style="color:var(--mut);font-size:12px;line-height:1.7;margin-top:10px">Phone ko side me ghumao —<br>joystick + FIRE button wahi sahi dikhega.</p>
 </div></div>
 
 <script>
@@ -2033,6 +2057,7 @@ let mpLastSnapAt = 0;          // interpolation delay adapt karne ke liye
 let mpPingMs = 0;              // HUD me dikhne wala ping (ms)
 let mpFriends = [];            // [{pid,name,online,inMatch}]
 let mpIncomingReqs = [];       // [{pid,name,at}] pending friend requests
+let mpOutgoingReqs = [];       // [{pid,name}] maine kisko request bheji (server se aata hai)
 let mpKnownPids = {};          // last-known name lookup (search results / notification ke liye)
 const Net = { ws: null, ready: false };
 Net.send = obj => { if (Net.ws && Net.ws.readyState === 1) { try { Net.ws.send(JSON.stringify(obj)); } catch (_) {} } };
@@ -2045,8 +2070,24 @@ let MP_PID = (() => {
     return p;
   } catch (_) { return mpGenUid(); }
 })();
-// UID ekdum unique + fixed hai: ek baar bana, phir kabhi change nahi hoga.
-// Sirf copy ho sakta hai (profile window se). Naam (ID) hi badal sakta hai.
+// Device key: UID ka malik server hai. Ye key sirf pehchanne ke liye hai — isse
+// server wahi purana UID wapas deta hai, aur doosri device is UID ko claim nahi kar sakti.
+const MP_DEVICE = (() => {
+  const gen = () => {
+    const a = new Uint8Array(16);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a);
+    else for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256);
+    return [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+  };
+  try {
+    let d = localStorage.getItem('blackout_device');
+    if (!/^[a-f0-9]{16,64}$/.test(d || '')) { d = gen(); localStorage.setItem('blackout_device', d); }
+    return d;
+  } catch (_) { return gen(); }
+})();
+// UID cloud se aata hai (server device key se resolve karta hai). Yahan jo hai wo sirf
+// display cache hai — first hello par server ka UID hi lagta hai.
+// Sirf copy ho sakta hai (profile window se). Naam hi badal sakta hai.
 let MP_NAME = (() => { try { return localStorage.getItem('blackout_name') || ''; } catch (_) { return ''; } })();
 let mpQueueMode = 'duel';
 let mpQueueRanked = true;    // default RANKED (asli progression); casual optional
@@ -2627,7 +2668,7 @@ function resetGame() {
   $('mpBadge').classList.toggle('hidden', !MP);
   $('mpPing').classList.toggle('hidden', !MP);
   if (MP) mpInterp = [];
-  if (MP) voiceMatchStart();
+  if (MP) { voiceMatchStart(); pushFeed(voiceScopeLabel()); }
   $('waveWrap').classList.toggle('hidden', !!MP);
   if (MP) {                            // ONLINE: real players only — no AI bots at all
     G.wave = 1; G.spawnRoomIdx = 0;
@@ -4528,7 +4569,8 @@ function showScreen(id) {
   if (typeof demoSync === 'function') demoSync(id);
 }
 function showLobby() {
-  unlockLandscapeNow();   // lobby = asal portrait/free mode wapas
+  keepLandscape();        // lobby bhi landscape — lock match ke baad bhi bana rehta hai
+  refreshNetChip();       // online/offline ke hisaab se panels (practice/arena) sync
   G.running = false; G.armory = false;
   if (typeof mvStop === 'function') mvStop();
   touch.mv.on = false; touch.aim.on = false;
@@ -4751,6 +4793,9 @@ function showLogin(msg, err) {
   else authMsg('Server par Google login set nahi hai — Guest mode se khelo.', true);
 }
 function startFlow() {
+  // Pehla tap user gesture hai — yahin fullscreen + landscape lock lag jata hai,
+  // aur lobby se match tak bana rehta hai (app landscape-only hai).
+  lockLandscapeNow();
   if (!Auth.cfg) { authInit().then(() => startFlow()); return; }
   if (authConfigured() && !Auth.token && !Auth.guest) { showLogin(); return; }
   openDefaultScreen();
@@ -4758,7 +4803,7 @@ function startFlow() {
 // Server ko hello: token ho to account wala UID, warna purana local (guest) UID
 function mpHello() {
   if (!(Net.ws && Net.ws.readyState === 1)) return;
-  const msg = { t: 'hello', name: MP_NAME };
+  const msg = { t: 'hello', name: MP_NAME, device: MP_DEVICE };
   if (Auth.token) msg.token = Auth.token; else msg.pid = MP_PID;
   Net.send(msg);
 }
@@ -4779,7 +4824,8 @@ function mpSaveName() {   // naam ab sirf profile window se badlega; yahan sirf 
   if (!MP_NAME) MP_NAME = 'Player';
   const n = $('mpNameShow'); if (n) n.textContent = MP_NAME;
   const u = $('mpUidShow'); if (u) u.textContent = MP_PID;
-  if ($('lbSheetTitle') && $('lbSheetTitle').textContent === 'FRIENDS') lbFriendsSheet();   // UID live update
+  // UID live update: sheet ko poora rebuild mat karo (warna search results/typed ID ud jate hain)
+  const fu = $('frUid'); if (fu) fu.textContent = MP_PID;
   renderProfile();
 }
 function mpRankColor(name) {
@@ -4909,6 +4955,12 @@ function refreshNetChip() {
   if ($('lbKindSeg')) $('lbKindSeg').classList.toggle('hidden', offline);
   if ($('lbFindBtn')) $('lbFindBtn').classList.toggle('hidden', offline);
   if ($('lbOfflineNote')) $('lbOfflineNote').classList.toggle('hidden', !offline);
+  if ($('lbOnlineStageNote')) $('lbOnlineStageNote').classList.toggle('hidden', offline);
+  // Offline-only stage selection (practice mode + arena) online lobby me nahi dikhna chahiye.
+  // DEPLOY bhi offline hai — online me FIND MATCH hi entry point hai.
+  if ($('lbPracticeBlock')) $('lbPracticeBlock').classList.toggle('hidden', !offline);
+  if ($('lbArenaPanel')) $('lbArenaPanel').classList.toggle('hidden', !offline);
+  if ($('deployBtn')) $('deployBtn').classList.toggle('hidden', !offline);
   if (document.body) document.body.classList.toggle('lobbyOffline', offline);
 }
 function onlineUI() { return isNetOnline() && !LB_OFFLINE; }
@@ -5030,12 +5082,31 @@ function mpFind() {
   $('mpRoster').innerHTML = '<div class="empty">Waiting for players…</div>';
   showScreen('mpWait');
 }
+// Sheet khuli ho to note usi ke andar dikhao — lobby ka note modal ke peeche reh jata hai.
+function mpSheetNote(msg, err) {
+  const body = $('lbSheetBody');
+  if (!body || $('lbModal').classList.contains('hidden')) return false;
+  let n = body.querySelector('.lbNote.live');
+  if (!n) {
+    n = document.createElement('div'); n.className = 'lbNote live';
+    body.insertBefore(n, body.firstChild);
+  }
+  n.textContent = msg || '';
+  n.classList.toggle('err', !!err);
+  clearTimeout(mpSheetNote._t);
+  mpSheetNote._t = setTimeout(() => { try { n.remove(); } catch (_) {} }, 5200);
+  return true;
+}
 function mpSearch() {
-  mpSaveName();
-  const q = ($('mpQuery').value || '').trim();
+  // Query pehle padho: mpSaveName() sheet dobara build karta hai (UID live update),
+  // aur us se input khaali ho jata hai — isi wajah se search chup-chaap fail hoti thi.
+  const q = (($('mpQuery') && $('mpQuery').value) || '').trim();
   if (!q) { mpNote('Friend ka ID ya naam likho.', true); return; }
+  mpLastQuery = q;
+  mpSaveName();
+  const inp = $('mpQuery'); if (inp) inp.value = q;   // sheet rebuild ke baad wapas bharo
   mpConnect(() => {
-    mpHello();
+    if (!Net.ready) mpHello();
     Net.send({ t: 'search', q });
     mpNote('Dhoond rahe hain…');
   });
@@ -5043,44 +5114,68 @@ function mpSearch() {
 function mpChallenge(pid) {
   mpSaveName();
   mpConnect(() => {
-    mpHello();
+    if (!Net.ready) mpHello();
     Net.send({ t: 'challenge', to: pid, mode: 'duel' });
   });
 }
+let mpLastHits = [];           // last search results (state badalne par dobara render)
+let mpLastQuery = '';          // last search query (self-search message ke liye)
+function mpRefreshHits() { if (mpLastHits.length) mpShowHits(mpLastHits); }
 function mpShowHits(hits) {
   const box = $('mpHits');
-  if (!box) { mpNote((hits || []).length ? 'Player mil gaya — FRIENDS sheet kholo.' : 'Koi player nahi mila.', !(hits || []).length); return; }
+  const list = (hits || []).filter(h => h && h.pid !== MP_PID);
+  mpLastHits = list;
+  if (!box) { mpNote(list.length ? 'Player mil gaya — FRIENDS sheet kholo.' : 'Koi player nahi mila.', !list.length); return; }
   box.innerHTML = '';
-  const list = (hits || []).filter(h => h.pid !== MP_PID);
   list.forEach(h => { if (h.name) mpKnownPids[h.pid] = h.name; });
   if (!list.length) {
-    box.innerHTML = '<div class="empty">Koi player nahi mila. Sahi Player ID daalo — friend apni ID copy karke bhejega.</div>';
-    mpNote('Koi player nahi mila. Sahi Player ID daalo.', true);
+    const onlySelf = (hits || []).some(h => h && h.pid === MP_PID) || mpLastQuery === MP_PID;
+    box.innerHTML = onlySelf
+      ? '<div class="empty">Ye tumhara hi Player ID hai — kisi dost ki ID daalo.</div>'
+      : '<div class="empty">Koi player nahi mila. Sahi Player ID daalo — friend apni ID copy karke bhejega.</div>';
+    mpNote(onlySelf ? 'Ye tumhara hi ID hai.' : 'Koi player nahi mila. Sahi Player ID daalo.', true);
     return;
   }
-  mpNote('Player mil gaya. Friend banane ke liye “+ Friend” dabao.');
+  const off = list.filter(h => !h.online).length;
+  mpNote(list.length + ' player mile' + (off ? ' (' + off + ' offline)' : '') + ' — “+ Friend” dabao, request cloud me save hogi.');
   list.forEach(h => {
     const row = document.createElement('div');
     row.className = 'row';
     const dot = document.createElement('span'); dot.className = 'dot';
-    if (!h.online) { dot.style.background = '#6d7c93'; dot.style.boxShadow = 'none'; }
+    if (h.online) dot.classList.add('on');
+    else { dot.style.background = '#6d7c93'; dot.style.boxShadow = 'none'; }
     const nm = document.createElement('span'); nm.className = 'nm';
     nm.textContent = (h.name || 'Player') + '  ·  ' + h.pid;
-    row.appendChild(dot); row.appendChild(nm);
-    const isFriend = mpFriends.some(f => f.pid === h.pid);
-    const hasReq = mpIncomingReqs.some(r => r.pid === h.pid);
+    nm.title = h.pid;
+    const st = document.createElement('span');
+    st.className = 'st ' + (h.online ? 'on' : 'off');
+    st.textContent = h.inMatch ? 'In match' : h.online ? 'Online' : 'Offline';
+    row.appendChild(dot); row.appendChild(nm); row.appendChild(st);
+    const isFriend = h.friend || mpFriends.some(f => f.pid === h.pid);
+    const hasReq = h.requested || mpOutgoingReqs.some(r => r.pid === h.pid);
+    const incoming = h.incoming || mpIncomingReqs.some(r => r.pid === h.pid);
     if (isFriend) {
       const sp = document.createElement('span'); sp.className = 'tm'; sp.textContent = 'FRIEND';
       row.appendChild(sp);
+    } else if (incoming) {
+      const a = frBtn('Accept', false, true);
+      a.onclick = () => mpAcceptFriend(h.pid);
+      row.appendChild(a);
     } else if (hasReq) {
       row.appendChild(frBtn('Requested', true));
     } else {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'btn primary tiny mpHitBtn'; b.textContent = '+ Friend';
-      b.onclick = () => mpSendFriendRequest(h.pid);
+      b.type = 'button'; b.className = 'btn primary tiny mpHitBtn';
+      b.textContent = '+ Friend';
+      b.title = h.online ? 'Friend request bhejo' : 'Offline hai — request save hogi, online aate hi accept kar payega';
+      b.onclick = () => {
+        b.disabled = true; b.textContent = 'Requested';
+        if (!mpOutgoingReqs.some(r => r.pid === h.pid)) mpOutgoingReqs.push({ pid: h.pid, name: h.name || 'Player' });
+        mpSendFriendRequest(h.pid);
+      };
       row.appendChild(b);
     }
-    if (h.online) {
+    if (h.online && isFriend) {
       const c = document.createElement('button');
       c.type = 'button'; c.className = 'btn tiny mpHitBtn'; c.textContent = 'Invite';
       c.title = 'Is player ko match ke liye invite karo';
@@ -5097,7 +5192,12 @@ function frBtn(label, disabled, primary) {
   return b;
 }
 function mpSendFriendRequest(pid) {
+  if (!mpOutgoingReqs.some(r => r.pid === pid)) {
+    mpOutgoingReqs.push({ pid, name: mpKnownPids[pid] || 'Player' });
+  }
   mpSaveName();
+  mpRefreshHits();                 // sheet rebuild ke baad search list wapas dikhe
+  mpRenderFriends();
   mpConnect(() => Net.send({ t: 'friendRequest', to: pid }));
 }
 function mpRenderFriends() {
@@ -5138,7 +5238,7 @@ function mpRenderFriends() {
   rb.innerHTML = '';
   const cnt = $('mpReqCnt');
   if (cnt) cnt.innerHTML = mpIncomingReqs.length ? '<span class="reqBadge">' + mpIncomingReqs.length + '</span>' : '';
-  if (!mpIncomingReqs.length) rb.innerHTML = '<div class="frEmpty">Koi pending request nahi.</div>';
+  if (!mpIncomingReqs.length && !mpOutgoingReqs.length) rb.innerHTML = '<div class="frEmpty">Koi pending request nahi.</div>';
   mpIncomingReqs.forEach(r => {
     const row = document.createElement('div'); row.className = 'frRow';
     const nm = document.createElement('span'); nm.className = 'nm';
@@ -5149,6 +5249,21 @@ function mpRenderFriends() {
     row.appendChild(nm); row.appendChild(act);
     rb.appendChild(row);
   });
+  // Maine kisko request bheji — acceptance ka wait cloud me save rehta hai
+  if (mpOutgoingReqs.length) {
+    const hd = document.createElement('div');
+    hd.className = 'frSub';
+    hd.textContent = 'BHEJI HUI · WAITING';
+    rb.appendChild(hd);
+    mpOutgoingReqs.forEach(r => {
+      const row = document.createElement('div'); row.className = 'frRow';
+      const nm = document.createElement('span'); nm.className = 'nm';
+      nm.textContent = r.name || r.pid; nm.title = r.pid;
+      const st = document.createElement('span'); st.className = 'st off'; st.textContent = 'Pending';
+      row.appendChild(nm); row.appendChild(st);
+      rb.appendChild(row);
+    });
+  }
 }
 function mpAcceptFriend(pid) {
   Net.send({ t: 'acceptFriend', from: pid });
@@ -5285,11 +5400,24 @@ function voiceBtnUpdate() {
   // Icon button hai — text nahi likhte, sirf state (on/muted) + title badalte hain
   b.classList.toggle('on', !Voice.muted);
   b.classList.toggle('muted', Voice.muted);
-  const tip = Voice.muted ? 'Mic muted — tap to talk' : 'Mic on — tap to mute';
+  const scope = MP ? ' · ' + voiceScopeShort() : '';
+  const tip = (Voice.muted ? 'Mic muted — tap to talk' : 'Mic on — tap to mute') + scope;
   b.title = tip; b.setAttribute('aria-label', tip);
+}
+// Mic fail hone ke asli reasons alag-alag hote hain — user ko sahi raasta dikhao.
+// (HTTPS ke bina mobile browsers getUserMedia dete hi nahi.)
+function micErrorText(e) {
+  const raw = String((e && (e.name || e.message)) || '');
+  if (!window.isSecureContext) return 'Mic sirf HTTPS par chalta hai — site https:// se kholo.';
+  if (/NotAllowed|Permission|Security/i.test(raw)) return 'Mic blocked hai — address bar ke lock icon → Microphone → Allow, phir mic dabao.';
+  if (/NotFound|DevicesNotFound/i.test(raw)) return 'Koi mic nahi mila — headset/phone ka mic check karo.';
+  if (/NotReadable|TrackStart|Abort/i.test(raw)) return 'Mic kisi aur app me busy hai — usko band karke dobara try karo.';
+  if (!navigator.mediaDevices) return 'Is browser me mic support nahi hai — Chrome/Safari latest use karo.';
+  return 'Mic on nahi ho paya — dobara tap karo.';
 }
 async function voiceEnsureStream() {
   if (Voice.stream) return Voice.stream;
+  if (!window.isSecureContext) { const err = new Error('insecure context'); err.name = 'SecurityError'; throw err; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('mic not supported');
   Voice.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   return Voice.stream;
@@ -5373,10 +5501,31 @@ function voiceSetSenders(pc) {
   const use = Voice.muted ? (sil && sil.track ? sil.track : null) : (real || (sil && sil.track) || null);
   try { pc.__audioTx.sender.replaceTrack(use); } catch (_) {}
 }
+// Voice scope: 1v1 -> opponent se baat; TDM -> sirf apni team; BR -> sab players.
+// (Text chat match me nahi hota — wahan sirf mic hai.)
+function voicePeerOk(pid) {
+  if (!MP || !Array.isArray(MP.roster)) return false;
+  const r = MP.roster.find(x => x.pid === pid);
+  if (!r) return false;
+  if (MP.mode === 'tdm') return r.team === MP.team;   // enemy ki awaaz nahi
+  return true;                                        // duel: opponent, br: free-for-all
+}
+function voiceScopeLabel() {
+  if (!MP) return '';
+  if (MP.mode === 'tdm') return 'MIC · sirf teammates';
+  if (MP.mode === 'duel') return 'MIC · opponent se baat';
+  return 'MIC · sab players';
+}
+function voiceScopeShort() {
+  if (!MP) return '';
+  if (MP.mode === 'tdm') return 'team only';
+  if (MP.mode === 'duel') return 'opponent';
+  return 'all players';
+}
 // Sirf chhote pid wala offer karta hai — dono taraf offer clash (glare) nahi hoga.
 function voiceShouldOffer(pid) { return String(MP_PID) < String(pid); }
 async function voiceOfferTo(pid) {
-  if (!MP || !MP.roster || !MP.roster.some(r => r.pid === pid)) return;
+  if (!voicePeerOk(pid)) return;          // scope se bahar wale ko offer nahi
   if (!voiceShouldOffer(pid)) return;
   let pc = Voice.pcs[pid];
   if (!pc) pc = voiceNewPC(pid, true);
@@ -5391,8 +5540,8 @@ async function voiceOfferTo(pid) {
 }
 async function voiceOnSignal(m) {
   if (!m || !m.from || m.from === MP_PID) return;
+  if (!voicePeerOk(m.from)) return;   // TDM me enemy / match ke bahar se signal ignore
   if (m.kind === 'offer') {
-    if (!MP) return;   // match ke bahar voice nahi — lobby me sirf text chat hai
     let pc = Voice.pcs[m.from] || voiceNewPC(m.from, false);
     try {
       await pc.setRemoteDescription(m.data);
@@ -5421,7 +5570,7 @@ async function voiceMatchStart() {
   if (!MP || !MP.roster) return;
   // Chhoti pid wala offer kare (dono side se offer clash nahi hoga)
   for (const r of MP.roster) {
-    if (r.pid !== MP_PID && MP_PID < r.pid) voiceOfferTo(r.pid);
+    if (r.pid !== MP_PID && voicePeerOk(r.pid) && MP_PID < r.pid) voiceOfferTo(r.pid);
   }
 }
 function voiceStop() {
@@ -5440,11 +5589,16 @@ async function voiceToggleMic() {
       Voice.muted = false;
       // Pehle se bane peers ko naya track sender me daal do (renegotiation nahi)
       Object.keys(Voice.pcs).forEach(pid => voiceSetSenders(Voice.pcs[pid]));
-      if (MP && MP.roster) for (const r of MP.roster) if (r.pid !== MP_PID && !Voice.pcs[r.pid] && voiceShouldOffer(r.pid)) voiceOfferTo(r.pid);
+      if (MP && MP.roster) for (const r of MP.roster) if (r.pid !== MP_PID && voicePeerOk(r.pid) && !Voice.pcs[r.pid] && voiceShouldOffer(r.pid)) voiceOfferTo(r.pid);
       pushFeed('MIC ON');
-    } catch (_) {
+    } catch (e) {
       Voice.muted = true;
-      pushFeed('Mic permission nahi mili');
+      const msg = micErrorText(e);
+      pushFeed('MIC: ' + msg);
+      fsTip(msg, 8000);
+      voiceBtnUpdate();
+      if ($('tMic')) $('tMic').title = msg;   // update ke baad, warna default title wapas aa jata
+      return;
     }
   } else {
     Voice.muted = true;
@@ -5457,7 +5611,7 @@ async function voiceToggleMic() {
 }
 function mpCancel() { Net.send({ t: 'cancel' }); showLobby(); mpNote('Queue cancel ho gayi.'); }
 function mpLeave() {
-  unlockLandscapeNow();
+  keepLandscape();
   voiceStop(); MP_LOBBY = null;
   Net.send({ t: 'cancel' });
   if (Net.ws) { try { Net.ws.close(); } catch (_) {} Net.ws = null; }
@@ -5492,9 +5646,12 @@ function mpOnMessage(m) {
         MP_NAME = String(m.name).slice(0, 16);
         try { localStorage.setItem('blackout_name', MP_NAME); } catch (_) {}
       }
-      if (m.pid && m.pid !== MP_PID && mpIsValidUid(String(m.pid))) {
-        MP_PID = String(m.pid);           // Google account ka permanent UID
+      // UID cloud se aata hai — server jo de wahi final (device/account se bound).
+      if (m.pid && mpIsValidUid(String(m.pid))) {
+        const changed = String(m.pid) !== MP_PID;
+        MP_PID = String(m.pid);
         try { localStorage.setItem('blackout_pid', MP_PID); } catch (_) {}
+        if (changed) mpSaveName();
       }
       mpSaveName();
       break;
@@ -5521,14 +5678,16 @@ function mpOnMessage(m) {
     case 'lobbyChat': lbAddLog('<b>' + lbEsc(m.name || 'Player') + ':</b> ' + lbEsc(m.msg)); break;
     case 'lobbyClosed': MP_LOBBY = null; if (!$('mpLobby').classList.contains('hidden')) { showLobby(); mpNote('Lobby band ho gayi.'); } break;
     case 'voiceSignal': voiceOnSignal(m); break;
-    case 'notice': mpNote(m.msg); break;
+    case 'notice': mpNote(m.msg); mpSheetNote(m.msg); break;
     case 'searchResult': mpShowHits(m.hits); break;
     case 'challenged': mpShowChallenge(m); break;
     case 'friends': {
       mpFriends = m.friends || [];
       mpIncomingReqs = m.incoming || [];
+      mpOutgoingReqs = m.outgoing || [];
       mpFriends.forEach(f => { if (f.name) mpKnownPids[f.pid] = f.name; });
       mpIncomingReqs.forEach(r => { if (r.name) mpKnownPids[r.pid] = r.name; });
+      mpOutgoingReqs.forEach(r => { if (r.name) mpKnownPids[r.pid] = r.name; });
       mpRenderFriends();
       if (mpIncomingReqs.length && (!$('lbModal') || $('lbModal').classList.contains('hidden')) && !MP) {
         const r = mpIncomingReqs[mpIncomingReqs.length - 1];
@@ -5537,6 +5696,22 @@ function mpOnMessage(m) {
       break;
     }
     case 'friendRequest': mpShowFriendNote(m); break;
+    case 'friendRequested': {
+      if (m.name) mpKnownPids[m.pid] = m.name;
+      if (!mpOutgoingReqs.some(r => r.pid === m.pid)) mpOutgoingReqs.push({ pid: m.pid, name: m.name || 'Player' });
+      mpRefreshHits(); mpRenderFriends();
+      mpSheetNote((m.name || 'Player') + ' ko request bhej di — ' + (m.online === false
+        ? 'wo abhi offline hai, online aate hi accept kar payega.'
+        : 'accept karte hi friend list me aa jayega.'));
+      break;
+    }
+    case 'friendAccepted': {
+      if (m.name) mpKnownPids[m.pid] = m.name;
+      mpOutgoingReqs = mpOutgoingReqs.filter(r => r.pid !== m.pid);
+      if (m.pid) Net.send({ t: 'getFriends' });
+      mpRefreshHits(); mpRenderFriends();
+      break;
+    }
     case 'friendPresence': {
       const f = mpFriends.find(x => x.pid === m.pid);
       if (f) { f.online = m.online; f.inMatch = m.inMatch; if (m.name) f.name = m.name; }
@@ -5703,7 +5878,7 @@ function mpEnd(m) {
   $('overTitle').style.color = win ? '#e6c860' : '#c04a3a';
   mpShowResult(m.result || null);
   voiceStop();
-  unlockLandscapeNow();   // match khatm: lock + fullscreen hatao, game-over screen portrait me
+  keepLandscape();        // match khatm par bhi landscape hi rehta hai (lobby same app)
   MP = null; nplayers = []; mpInterp = []; $('mpBadge').classList.add('hidden'); $('mpPing').classList.add('hidden');
   showScreen('overScreen');
 }
@@ -6095,20 +6270,33 @@ async function lockLandscapeNow() {
   } catch (_) {}
   updateRotateHint();
 }
-async function unlockLandscapeNow() {
-  _landWanted = false; _landLocked = false;
-  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
-  // Fullscreen JAAN-BOOJH kar band nahi karte: ek baar fullscreen hua to URL bar
-  // hata hua hi rehta hai (lobby/menu me bhi), isliye controls ko poori jagah milti hai.
+// App landscape-only hai (lobby + match dono). Isliye "unlock" ka matlab ab
+// sirf ye hai ki intent bana rehta hai; agar lock abhi tak nahi laga to dobara
+// try karo. Browser khud fullscreen se bahar kare to lock apne aap chhut jata hai.
+async function unlockLandscapeNow() { keepLandscape(); }
+function keepLandscape() {
+  _landWanted = isTouch;
+  if (isTouch && !_landLocked) { lockLandscapeNow(); return; }
   updateRotateHint();
 }
 function updateRotateHint() {
   const h = $('rotateHint'); if (!h) return;
   const portrait = window.innerHeight > window.innerWidth;
   const inMatch = !!(G && G.running) || !!MP;
-  // Hint sirf tab jab: match chal raha ho + phone portrait ho + lock nahi laga
-  // (Android par lock lagte hi portrait gayab ho jayega; iPhone par hint rahega)
-  h.classList.toggle('show', inMatch && portrait && !_landLocked);
+  const login = $('loginScreen') && !$('loginScreen').classList.contains('hidden');
+  const splash = $('splash') && !$('splash').classList.contains('hidden');
+  // Lobby bhi landscape hai: lock na lage (iPhone/desktop) to rotate hint dikhao.
+  // Login/splash par nahi — wahan text form hai jo portrait me bhi padha ja sakta hai.
+  h.classList.toggle('show', portrait && !_landLocked && !login && !splash);
+  h.classList.toggle('soft', !inMatch);   // lobby me banner, match me full scrim
+  // iPhone Safari me orientation lock hai hi nahi: home-screen app hi asli fix hai
+  const sub = $('rotSub');
+  if (sub) {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent || '');
+    sub.innerHTML = ios
+      ? 'Phone ko side me ghumao.<br>Permanent fix: Share → <b>Add to Home Screen</b> — app bina URL bar, landscape me.'
+      : 'Phone ko side me ghumao —<br>joystick + FIRE button wahi sahi dikhega.';
+  }
   if (typeof refreshFsBtn === 'function') refreshFsBtn();
 }
 
@@ -6126,11 +6314,11 @@ function isFsNow() {
   return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
 }
 let _fsTipT = 0;
-function fsTip(msg) {
+function fsTip(msg, ms) {
   const t = $('fsTip'); if (!t) return;
   t.textContent = msg; t.classList.add('show');
   clearTimeout(_fsTipT);
-  _fsTipT = setTimeout(() => t.classList.remove('show'), 4500);
+  _fsTipT = setTimeout(() => t.classList.remove('show'), ms || 4500);
 }
 function refreshFsBtn() {
   const fs = isFsNow();
@@ -6171,13 +6359,22 @@ async function toggleFullscreen() {
 if (!document.__fsWired) {
   document.__fsWired = true;
   ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev =>
-    document.addEventListener(ev, () => { refreshFsBtn(); updateRotateHint(); }));
+    document.addEventListener(ev, () => {
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) _landLocked = false;
+      refreshFsBtn(); updateRotateHint();
+    }));
 }
 // Purana naam ab bhi kaam karega (resetGame se call hota hai)
 function tryLandscapeFullscreen() {
   if (_landWanted && !_landLocked) lockLandscapeNow();   // lock fail tha to retry
   updateRotateHint();
 }
+// Android/Chrome: lock sirf fullscreen ke baad lagta hai. Agar pehla tap kisi wajah se
+// fail hua (permission sheet, gesture), to agle interaction par dobara try karo.
+['pointerdown', 'touchend', 'keydown'].forEach(ev =>
+  window.addEventListener(ev, () => {
+    if (_landWanted && !_landLocked && isTouch) lockLandscapeNow();   // fullscreen ho ya na ho, lock dobara try
+  }, { passive: true }));
 window.addEventListener('orientationchange', () => setTimeout(() => { updateRotateHint(); resize(); }, 250));
 window.addEventListener('resize', updateRotateHint);
 
@@ -6212,13 +6409,21 @@ window.__BLACKOUT_DEMO = () => ({
   cam: [Math.round(G.camX), Math.round(G.camY)], menuMode: document.body.classList.contains('menuMode'),
   map: selectedMap, mapName: MAPS[selectedMap].name, mode: selectedMode, sig: DEMO.sig || '',
 });
+// Test hook: voice helpers module scope me hote hain, isliye explicit expose (sirf read/act helpers).
+window.__BLACKOUT_VOICE = { toggle: voiceToggleMic, ensure: voiceEnsureStream, errorText: micErrorText,
+  muted: () => Voice.muted, streamOn: () => !!Voice.stream };
 window.__BLACKOUT = () => ({
   running: !!(G && G.running), over: !!(G && G.over), paused: !!(G && G.paused),
   player: { x: P.x, y: P.y, ang: P.ang },
   mv: { on: touch.mv.on, x: touch.mv.x, y: touch.mv.y,
         stickOpen: !!(mvStick && mvStick.id !== null) },
   mp: !!MP, mpMode: MP ? MP.mode : null, mpRanked: MP ? !!MP.ranked : false, lobby: MP_LOBBY ? MP_LOBBY.id : null,
-  net: { open: !!(Net.ws && Net.ws.readyState === 1), pid: MP_PID },
+  mpTeam: MP ? MP.team : null,
+  roster: MP && MP.roster ? MP.roster.map(r => ({ pid: r.pid, team: r.team, alive: r.alive })) : [],
+  net: { open: !!(Net.ws && Net.ws.readyState === 1), ready: !!Net.ready, pid: MP_PID },
+  social: { friends: mpFriends.map(f => ({ pid: f.pid, name: f.name, online: !!f.online })),
+            incoming: mpIncomingReqs.map(r => ({ pid: r.pid, name: r.name })),
+            outgoing: mpOutgoingReqs.map(r => ({ pid: r.pid, name: r.name })) },
   weapon: { id: WPN().id, name: WPN().name }, owned: [...ownedWeapons].map(i => WEAPONS[i] && WEAPONS[i].id),
   voice: {
     muted: Voice.muted, started: Voice.started,

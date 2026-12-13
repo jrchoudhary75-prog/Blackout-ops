@@ -9,6 +9,8 @@ COPY mp-server/server.js ./server.js
 COPY mp-server/auth.js ./auth.js
 COPY mp-server/firestore.js ./firestore.js
 COPY topdown-shooter.html /topdown-shooter.html
+COPY manifest.webmanifest /manifest.webmanifest
+COPY icon.svg /icon.svg
 ENV NODE_ENV=production
 EXPOSE 8080
 CMD ["node", "server.js"]

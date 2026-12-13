@@ -99,3 +99,30 @@
   icon-audit (13), lobby-mpdeck (10), lobby-offline (27), lobby-layout (74), lobby-demo (17),
   lobby-mapsync (9), daily-test (11), daily-ui (11), store-test (15), store-ui (18), login-ui (11),
   mp-match (9). Sab ZIP se excluded (`tools/make-zip.py` SKIP_PREFIX).
+- Mic scope (server par bhi enforce): `voicePeerOk(pid)` — `tdm` me sirf same `team`, `duel` me opponent,
+  `br` me sab. Server `onVoiceSignal` me `voiceScopeOk(room, from, to)` TDM cross-team signals drop karta hai.
+  Match start par feed me `MIC · sirf teammates` / `MIC · opponent se baat` aata hai; mic button title me bhi scope.
+- Landscape-only app: pehla tap (`startFlow`) par `lockLandscapeNow()`; `showLobby`/`mpLeave`/`mpEnd` ab
+  `keepLandscape()` call karte hain (lock chhutta nahi). Lock fail (iPhone/desktop) par `#rotateHint` lobby me bhi
+  dikhta hai (pointer-events:none, login/splash par nahi).
+- TDM voice verified 4-player (2v2) se: `tools/voice-team-test.js` — har player ka exactly 1 peer,
+  wahi uska teammate, koi enemy peer nahi, mic ON par connection connected + remote audio 1.
+  TDM match `MP_TDM_FILL_MS` ke andar sab queue hone par poore group ke saath shuru hota hai (2v2 test ke liye 1500ms).
+- Device fallbacks (asli phone par hi dikhne wale cases) `tools/device-fallback-test.js` me emulate hote hain:
+  HTTPS-less mic (`isSecureContext=false`), NotAllowedError + retry, iPhone (no Fullscreen/orientation), lock retry.
+- Mic error text ek jagah: `micErrorText(e)` (HTTPS > permission > device missing > busy). Fail par `fsTip(msg, 8000)`,
+  feed me `MIC: ...`, button title me bhi reason; `Voice.muted` true rehta hai.
+- PWA: `manifest.webmanifest` + `icon.svg` project root me; server `/manifest.webmanifest` route deta hai
+  (Dockerfile me bhi COPY). Portrait lobby me `#rotateHint.soft` = chhota bottom banner, match me full scrim.
+- UID ownership server ke paas hai: `resolveUid()` device key (`hello.device`) -> `pidByDevice` /
+  Firestore `devices/{key}`; claim ki hui UID doosri device par adopt nahi hoti. Client `MP_DEVICE` localStorage me.
+- Search `onSearch` cloud profiles + live directory par chalta hai (offline bhi milta hai); `friendsPayload(pid)`
+  `{friends, incoming, outgoing}` deta hai, isliye "Requested/Pending" UI server se aata hai (`mpOutgoingReqs`).
+- `mpSaveName()` ab FRIENDS sheet rebuild nahi karta (sirf `#frUid`/`#mpUidShow` text) — warna search results
+  aur typed ID ud jate the. `mpSearch()` query pehle padhta hai, `if (!Net.ready) mpHello()` dobara hello nahi bhejta.
+- Sheet ke andar feedback `mpSheetNote()` se (`lbNote.live`); lobby ka `mpNote` modal ke peeche reh jata hai.
+- Online/offline UI split `refreshNetChip()` me hota hai: online par `#lbPracticeBlock` (practice mode picker),
+  `#lbArenaPanel` (arena map) aur `#deployBtn` hidden; `#lbOnlineStageNote` dikhta hai. Offline par ulta.
+  Dhyaan: practice block ko alag div me wrap kiya gaya hai kyunki QUEUE + FIND MATCH usi panel me hain —
+  poora panel hide karne se matchmaking bhi gayab ho jata tha.
+- Test suites jinme `#mapBtn`/`#modeBtn`/`#deployBtn` use hote hain, wo pehle `#mpBtn` (Offline) dabate hain.

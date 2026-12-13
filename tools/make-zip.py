@@ -25,7 +25,9 @@ SKIP_PREFIX = ('mp-server/data/', 'tools/login-ui-test.js', 'tools/mock-firebase
                'tools/lobby-mapsync-test.js', 'tools/daily-test.js', 'tools/daily-ui-test.js',
                'tools/store-test.js', 'tools/store-ui-test.js', 'tools/gen-store.py',
                'tools/lobby-offline-test.js', 'tools/lobby-mpdeck-test.js',
-               'tools/icon-audit-test.js', 'tools/mp-match-test.js')
+               'tools/icon-audit-test.js', 'tools/mp-match-test.js',
+               'tools/voice-scope-test.js', 'tools/landscape-test.js',
+               'tools/voice-team-test.js', 'tools/device-fallback-test.js', 'tools/friends-cloud-test.js', 'tools/friends-ui-test.js')
 
 
 def main() -> int:

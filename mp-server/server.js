@@ -87,6 +87,21 @@ let STORE_ITEMS = new Map();
   }
 })();
 const profiles = new Map();     // pid -> { pid, name, xp, coins, rp, wins, losses, kills, matches, ... }
+// UID ka malik server hai: device key -> 10-digit UID. Client sirf apni device key
+// rakhta hai, isliye localStorage se UID badalna / duplicate banana kaam nahi karta.
+const pidByDevice = new Map();
+const isUid = v => typeof v === 'string' && /^[1-9]\d{9}$/.test(v);
+function newUid() {
+  let n = 0;
+  do { n = String(1000000000 + Math.floor(Math.random() * 9000000000)); }
+  while (profiles.has(n) || directory.has(n));
+  return n;
+}
+function bindDevice(device, pid, p) {
+  if (!device || !pid) return;
+  pidByDevice.set(device, pid);
+  if (p) p.device = device;
+}
 let profileSaveTimer = null;
 let profileSavePending = false;
 
@@ -114,7 +129,7 @@ function profileOf(pid, name) {
   if (!p) {
     p = { pid, name: name || 'Player', xp: 0, coins: 0, gems: 0, rp: RP_START,
           wins: 0, losses: 0, kills: 0, matches: 0, rankedWins: 0, rankedLosses: 0,
-          dailyStreak: 0, dailyLast: '', weapons: ['pistol'],
+          dailyStreak: 0, dailyLast: '', weapons: ['pistol'], device: '',
           createdAt: now(), updatedAt: now() };
     profiles.set(pid, p);
   }
@@ -202,6 +217,10 @@ function loadProfiles() {
     const obj = JSON.parse(raw);
     const arr = Array.isArray(obj) ? obj : Object.values(obj || {});
     for (const p of arr) if (p && p.pid) profiles.set(String(p.pid), p);
+    for (const p of profiles.values()) {
+      hydrateSocialFromProfile(p);
+      if (p.device) pidByDevice.set(String(p.device), String(p.pid));
+    }
     console.log('  Profiles: ' + profiles.size + ' loaded from ' + DATA_FILE);
   } catch (e) {
     if (e && e.code !== 'ENOENT') console.log('  Profiles: load skip (' + e.message + ')');
@@ -250,6 +269,9 @@ function profileDoc(p) {
     wins: p.wins || 0, losses: p.losses || 0, kills: p.kills || 0, matches: p.matches || 0,
     rankedWins: p.rankedWins || 0, rankedLosses: p.rankedLosses || 0,
     friends: [...(friendsOf.get(p.pid) || [])],
+    pendingFriends: [...(friendReqs.get(p.pid) || new Map()).entries()]
+      .map(([pid, v]) => ({ pid, name: v.fromName, at: v.at })),
+    device: p.device || '',
     createdAt: p.createdAt || now(), updatedAt: now(),
   };
 }
@@ -263,7 +285,12 @@ function persistProfile(pid) {
     .catch(e => console.log('  Firestore: save ' + pid + ' fail — ' + e.message));
 }
 function loadProfile(pid) {
-  if (STORE_MODE !== 'firestore' || !pid) return Promise.resolve(null);
+  if (!pid) return Promise.resolve(null);
+  if (STORE_MODE !== 'firestore') {          // JSON mode: profiles map hi source hai
+    const p = profiles.get(pid) || null;
+    hydrateSocialFromProfile(p);
+    return Promise.resolve(p);
+  }
   return FS.getDoc('players', pid).then(doc => {
     if (!doc) return null;
     const p = profileOf(pid, doc.name);
@@ -277,6 +304,9 @@ function loadProfile(pid) {
     if (Array.isArray(doc.friends)) {
       friendsOf.set(pid, new Set(doc.friends.filter(x => typeof x === 'string' && x)));
     }
+    if (Array.isArray(doc.pendingFriends)) p.pendingFriends = doc.pendingFriends;
+    if (doc.device) p.device = doc.device;
+    hydrateSocialFromProfile(p);
     return p;
   }).catch(e => { console.log('  Firestore: load ' + pid + ' fail — ' + e.message); return null; });
 }
@@ -305,7 +335,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon'
+  '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json; charset=utf-8'
 };
 
 const httpServer = http.createServer((req, res) => {
@@ -313,6 +343,16 @@ const httpServer = http.createServer((req, res) => {
   if (urlPath === '/auth-config.json') {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ googleClientId: GOOGLE_CLIENT_ID, auth: AUTH_ON, guest: ALLOW_GUEST, store: STORE_MODE }));
+    return;
+  }
+  if (urlPath === '/manifest.webmanifest' || urlPath === '/manifest.json') {
+    // PWA: Add to Home Screen -> standalone + landscape (iPhone par bhi kaam aata hai)
+    fs.readFile(path.join(ROOT, 'manifest.webmanifest'), (err, buf) => {
+      if (err) { res.writeHead(404); res.end('not found'); return; }
+      res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8',
+                           'cache-control': 'no-cache' });
+      res.end(buf);
+    });
     return;
   }
   let rel = urlPath === '/' ? '/topdown-shooter.html' : urlPath;
@@ -345,8 +385,52 @@ const directory = new Map();   // pid -> { name, online, ws, client }
 const friendsOf = new Map();      // pid -> Set<friendPid>
 const friendReqs = new Map();     // pid -> Map<fromPid, {fromName, at}>  (pending incoming)
 const REQUEST_TTL_MS = 7 * 24 * 3600 * 1000;
-function friendsSet(pid) { if (!friendsOf.has(pid)) friendsOf.set(pid, new Set()); return friendsOf.get(pid); }
+// Friends/requests ka SINGLE source of truth server hai. Memory me fast copy rakhte hain,
+// lekin har change profile (JSON ya Firestore) me bhi likha jata hai — isliye server
+// restart / device badalne par bhi list aur pending invites bachi rehti hain.
+function friendsSet(pid) {
+  if (!friendsOf.has(pid)) {
+    const p = profiles.get(pid);
+    const set = new Set();
+    if (p) {
+      if (Array.isArray(p.friends)) p.friends.forEach(f => { if (typeof f === 'string' && f && f !== pid) set.add(f); });
+      if (Array.isArray(p.pendingFriends)) {
+        const rm = reqMap(pid);
+        p.pendingFriends.forEach(r => {
+          if (r && typeof r.pid === 'string' && r.pid && r.pid !== pid && !rm.has(r.pid)) {
+            rm.set(r.pid, { fromName: r.name || 'Player', at: r.at || now() });
+          }
+        });
+      }
+    }
+    friendsOf.set(pid, set);
+  }
+  return friendsOf.get(pid);
+}
 function reqMap(pid) { if (!friendReqs.has(pid)) friendReqs.set(pid, new Map()); return friendReqs.get(pid); }
+// Memory -> profile (persist se pehle call hota hai)
+function syncSocialToProfile(pid) {
+  const p = profiles.get(pid); if (!p) return;
+  p.friends = [...friendsSet(pid)];
+  p.pendingFriends = [...reqMap(pid).entries()].map(([f, v]) => ({ pid: f, name: v.fromName, at: v.at }));
+}
+// Profile -> memory (startup, login, Firestore load ke baad)
+function hydrateSocialFromProfile(p) {
+  if (!p || !p.pid) return;
+  const pid = p.pid;
+  const set = friendsOf.has(pid) ? friendsOf.get(pid) : new Set();
+  if (Array.isArray(p.friends)) p.friends.forEach(f => { if (typeof f === 'string' && f && f !== pid) set.add(f); });
+  friendsOf.set(pid, set);
+  const rm = reqMap(pid);
+  if (Array.isArray(p.pendingFriends)) {
+    p.pendingFriends.forEach(r => {
+      if (r && typeof r.pid === 'string' && r.pid && r.pid !== pid && !rm.has(r.pid)) {
+        rm.set(r.pid, { fromName: r.name || 'Player', at: r.at || now() });
+      }
+    });
+  }
+}
+function socialSave(pid) { syncSocialToProfile(pid); persistProfile(pid); }
 function pruneRequests(pid) {
   const m = friendReqs.get(pid); if (!m) return;
   const t = now();
@@ -355,16 +439,27 @@ function pruneRequests(pid) {
 function friendState(pid) {
   const info = directory.get(pid);
   const pf = profiles.get(pid), rk = rankOf(pf ? pf.rp : 0);
-  return { pid, name: info ? info.name : null, online: !!(info && info.online),
+  const nm = (info && info.name) || (pf && pf.name) || null;   // offline ho to profile se naam
+  return { pid, name: nm, online: !!(info && info.online),
            inMatch: !!(info && info.client && info.client.room && !info.client.room.over),
            rank: rk.name, rp: rk.rp };
 }
+function friendsPayload(pid) {
+  pruneRequests(pid);
+  const friends = [...friendsSet(pid)].map(friendState);
+  const incoming = [...reqMap(pid).entries()].map(([p, v]) => ({ pid: p, name: v.fromName, at: v.at }));
+  // Outgoing (maine kisko request bheji) — client isse "Requested" state dikhata hai
+  const outgoing = [];
+  for (const [target, reqs] of friendReqs) {
+    if (target === pid) continue;
+    const r = reqs.get(pid);
+    if (r) outgoing.push({ pid: target, name: (findPlayer(target) || {}).name || r.fromName || 'Player' });
+  }
+  return { friends, incoming, outgoing };
+}
 function sendFriends(client) {
   if (!client.pid) return;
-  pruneRequests(client.pid);
-  const friends = [...friendsSet(client.pid)].map(friendState);
-  const incoming = [...reqMap(client.pid).entries()].map(([pid, v]) => ({ pid, name: v.fromName, at: v.at }));
-  send(client.ws, { t: 'friends', friends, incoming });
+  send(client.ws, { t: 'friends', ...friendsPayload(client.pid) });
 }
 function notifyFriends(pid, obj) {   // ek player ka presence change uske sab friends ko
   const set = friendsOf.get(pid); if (!set) return;
@@ -528,7 +623,18 @@ function onLobbyLeave(client) {
   leaveCurrentLobby(client, false);
   send(client.ws, { t: 'lobbyClosed' });
 }
-// Voice signaling: sirf match room ke andar members ke beech relay (password nahi, ekdum chhota packet)
+// Voice signaling relay — scope server par enforce hota hai (client par bharosa nahi):
+//   1v1  -> dono players ek doosre se baat kar sakte hain
+//   TDM  -> sirf same team (enemy ki awaaz kabhi relay nahi hoti)
+//   BR   -> free-for-all, sab
+function voiceScopeOk(room, fromPid, toPid) {
+  if (!room) return false;
+  const a = room.clients.find(rc => rc.pid === fromPid);
+  const b = room.clients.find(rc => rc.pid === toPid);
+  if (!a || !b) return false;
+  if (room.mode === 'tdm') return a.team === b.team;
+  return true;
+}
 function onVoiceSignal(client, m) {
   if (!client.pid) return;
   const room = client.room && !client.room.over ? client.room : null;
@@ -536,6 +642,7 @@ function onVoiceSignal(client, m) {
   const to = String(m.to || '');
   const target = room.clients.find(rc => rc.pid === to && !rc.hold && rc.c);
   if (!target || to === client.pid) return;
+  if (!voiceScopeOk(room, client.pid, to)) return;   // TDM me enemy ko drop
   send(target.c.ws, { t: 'voiceSignal', from: client.pid, kind: String(m.kind || 'offer').slice(0, 16), data: m.data });
 }
 
@@ -970,26 +1077,49 @@ function onDecline(client) {
   if (fromInfo && fromInfo.online) send(fromInfo.ws, { t: 'notice', msg: (client.name || 'Player') + ' ne challenge decline kar diya.' });
 }
 
+// UID se player dhoondho: pehle live directory, phir cloud profile (offline ho to bhi milta hai).
+function findPlayer(pid) {
+  const id = String(pid || '').trim();
+  if (!id) return null;
+  const info = directory.get(id);
+  const p = profiles.get(id);
+  if (!info && !p) return null;
+  const name = (info && info.name) || (p && p.name) || 'Player';
+  const online = !!(info && info.online);
+  return { pid: id, name, online,
+           inMatch: !!(info && info.client && info.client.room && !info.client.room.over) };
+}
 function onFriendRequest(client, m) {
   if (!client.pid) return;
   const to = String(m.to || '').trim();
-  if (!to || to === client.pid) { send(client.ws, { t: 'notice', msg: 'Khud ko friend request nahi bhej sakte.' }); return; }
-  if (friendsSet(client.pid).has(to)) { send(client.ws, { t: 'notice', msg: 'Ye player pehle se tumhari friend list me hai.' }); return; }
-  // PID kabhi server par aaya hi nahi ho to bhi accept karna useless hoga —
-  // lekin jo player pehle login kar chuka hai (directory me hai, ab offline hai)
-  // use request store hogi aur next login par notification dikhegi.
-  const target = directory.get(to);
+  if (!/^[1-9]\d{9}$/.test(to)) { send(client.ws, { t: 'notice', msg: 'Player ID 10 digit ka hota hai.' }); return; }
+  if (to === client.pid) { send(client.ws, { t: 'notice', msg: 'Khud ko friend request nahi bhej sakte.' }); return; }
+  const target = findPlayer(to);
   if (!target) { send(client.ws, { t: 'notice', msg: 'Ye ID nahi mili. Sahi Player ID daalo (friend apni ID copy karke bhejega).' }); return; }
-  pruneRequests(to);
-  const rm = reqMap(to);
-  if (rm.has(client.pid)) { send(client.ws, { t: 'notice', msg: 'Request pehle se bheji hui hai.' }); return; }
+  if (friendsSet(client.pid).has(target.pid)) {
+    send(client.ws, { t: 'notice', msg: (target.name || 'Player') + ' pehle se tumhari friend list me hai.' });
+    sendFriends(client);
+    return;
+  }
+  pruneRequests(target.pid);
+  const rm = reqMap(target.pid);
+  if (rm.has(client.pid)) {
+    send(client.ws, { t: 'notice', msg: 'Request pehle se bheji hui hai — ' + (target.name || 'Player') + ' online aate hi dekhega.' });
+    sendFriends(client);
+    return;
+  }
   rm.set(client.pid, { fromName: client.name, at: now() });
-  if (target.online && target.client) {
-    send(target.client.ws, { t: 'friendRequest', from: client.pid, fromName: client.name });
+  socialSave(target.pid);            // request cloud me: restart / offline target, dono safe
+  const live = directory.get(target.pid);
+  if (live && live.online && live.client) {
+    send(live.client.ws, { t: 'friendRequest', from: client.pid, fromName: client.name });
+    sendFriends(live.client);
     send(client.ws, { t: 'notice', msg: (target.name || 'Player') + ' ko friend request bhej di.' });
   } else {
-    send(client.ws, { t: 'notice', msg: (target.name || 'Player') + ' offline hai — game kholte hi request dikhegi.' });
+    send(client.ws, { t: 'notice', msg: (target.name || 'Player') + ' offline hai — request save ho gayi, online aate hi accept kar payega.' });
   }
+  send(client.ws, { t: 'friendRequested', pid: target.pid, name: target.name, online: !!target.online });
+  sendFriends(client);
 }
 function onAcceptFriend(client, m) {
   if (!client.pid) return;
@@ -999,19 +1129,25 @@ function onAcceptFriend(client, m) {
   if (!rm.has(from)) { send(client.ws, { t: 'notice', msg: 'Ye request ab valid nahi hai.' }); return; }
   rm.delete(from);
   friendsSet(client.pid).add(from); friendsSet(from).add(client.pid);
-  persistProfile(client.pid); persistProfile(from);   // friend list Firestore me
   // Reverse pending request bhi saaf karo (agar dono ne ek dusre ko bheja tha)
   const rev = friendReqs.get(from); if (rev) rev.delete(client.pid);
+  socialSave(client.pid); socialSave(from);   // dono taraf friend list cloud me
   sendFriends(client);
   const fi = directory.get(from);
-  if (fi && fi.online && fi.client) { sendFriends(fi.client); send(fi.client.ws, { t: 'notice', msg: (client.name || 'Player') + ' ne friend request accept kar li.' }); }
+  if (fi && fi.online && fi.client) {
+    sendFriends(fi.client);
+    send(fi.client.ws, { t: 'notice', msg: (client.name || 'Player') + ' ne friend request accept kar li.' });
+    send(fi.client.ws, { t: 'friendAccepted', pid: client.pid, name: client.name || 'Player' });
+  }
   send(client.ws, { t: 'notice', msg: 'Friend add ho gaya.' });
+  send(client.ws, { t: 'friendAccepted', pid: from, name: (findPlayer(from) || {}).name || 'Player' });
   notifyFriends(client.pid); notifyFriends(from);
 }
 function onDeclineFriend(client, m) {
   if (!client.pid) return;
   const from = String(m.from || '');
   reqMap(client.pid).delete(from);
+  socialSave(client.pid);            // decline bhi cloud me yaad rahe
   const fi = directory.get(from);
   if (fi && fi.online && fi.client) send(fi.client.ws, { t: 'notice', msg: (client.name || 'Player') + ' ne friend request decline kar di.' });
   sendFriends(client);
@@ -1021,22 +1157,74 @@ function onRemoveFriend(client, m) {
   const pid = String(m.pid || '');
   friendsSet(client.pid).delete(pid);
   const other = friendsOf.get(pid); if (other) other.delete(client.pid);
-  persistProfile(client.pid); persistProfile(pid);
+  socialSave(client.pid); socialSave(pid);
   sendFriends(client);
   notifyFriends(pid, null);
   const fi = directory.get(pid);
   if (fi && fi.online && fi.client) sendFriends(fi.client);
 }
+// Search cloud profiles par chalta hai (offline player bhi milta hai), live directory
+// sirf online/in-match status ke liye. Exact UID match sabse upar aata hai.
 function onSearch(client, m) {
-  const q = String(m.q || '').toLowerCase();
+  const q = String(m.q || '').trim().toLowerCase();
+  if (!q) { send(client.ws, { t: 'searchResult', hits: [] }); return; }
+  const ids = new Set([...profiles.keys(), ...directory.keys()]);
+  const me = client.pid || '';
+  const myFriends = me ? friendsSet(me) : null;
+  const myReqs = me ? friendReqs.get(me) : null;
   const hits = [];
-  for (const [pid, info] of directory) {
-    if (!q || pid.toLowerCase().includes(q) || (info.name || '').toLowerCase().includes(q)) {
-      hits.push({ pid, name: info.name, online: !!info.online });
-    }
-    if (hits.length >= 20) break;
+  for (const id of ids) {
+    if (id === me) continue;
+    const info = directory.get(id);
+    const p = profiles.get(id);
+    const name = (info && info.name) || (p && p.name) || 'Player';
+    const pidMatch = id.toLowerCase().includes(q);
+    const nameMatch = name.toLowerCase().includes(q);
+    if (!pidMatch && !nameMatch) continue;
+    const req = friendReqs.get(id);
+    hits.push({
+      pid: id, name,
+      online: !!(info && info.online),
+      inMatch: !!(info && info.client && info.client.room && !info.client.room.over),
+      friend: !!(myFriends && myFriends.has(id)),
+      requested: !!(req && me && req.has(me)),
+      incoming: !!(myReqs && myReqs.has(id)),
+      exact: id === q ? 1 : 0,
+    });
   }
-  send(client.ws, { t: 'searchResult', hits });
+  hits.sort((a, b) => (b.exact - a.exact) || (b.online - a.online) || (a.name || '').localeCompare(b.name || ''));
+  send(client.ws, { t: 'searchResult', hits: hits.slice(0, 20) });
+}
+
+// Cloud UID: device key se pehle se bana UID wapas milta hai, warna naya banta hai.
+// Client ka bheja hua pid sirf migration ke liye — aur wahi, jab wo kisi doosri device
+// se bound na ho (warna duplicate UID ho jati).
+async function resolveUid(m) {
+  const device = String((m && m.device) || '').slice(0, 80);
+  const claimed = String((m && m.pid) || '').trim();
+  let pid = '';
+  if (device) {
+    const mem = pidByDevice.get(device);
+    if (isUid(mem) && profiles.has(mem)) pid = mem;
+    else if (STORE_MODE === 'firestore') {
+      const d = await FS.getDoc('devices', device).catch(() => null);
+      if (d && isUid(String(d.pid))) { pid = String(d.pid); await loadProfile(pid).catch(() => null); }
+    }
+  }
+  if (!pid && isUid(claimed)) {
+    const owner = profiles.get(claimed);
+    const ownerDevice = owner && owner.device;
+    if (!ownerDevice || ownerDevice === device || !device) pid = claimed;
+  }
+  if (!pid && STORE_MODE === 'firestore') {
+    for (let i = 0; i < 6 && !pid; i++) {
+      const cand = newUid();
+      const doc = await FS.getDoc('players', cand).catch(() => null);
+      if (!doc) pid = cand;
+    }
+  }
+  if (!pid) pid = newUid();
+  return { pid, device };
 }
 
 async function onHello(client, m) {
@@ -1061,9 +1249,18 @@ async function onHello(client, m) {
     return;
   }
   if (AUTH_ON && !ALLOW_GUEST) { send(client.ws, { t: 'authRequired', error: 'login required' }); return; }
-  client.pid = String(m.pid || ('guest-' + client.id)).slice(0, 40);
+  const uidInfo = await resolveUid(m);
+  client.pid = uidInfo.pid;
+  client.device = uidInfo.device;
   client.name = String(m.name || 'Player').slice(0, 18) || 'Player';
   await loadProfile(client.pid);
+  const p = profileOf(client.pid, client.name);
+  bindDevice(client.device, client.pid, p);
+  if (STORE_MODE === 'firestore' && client.device) {
+    FS.setDoc('devices', client.device, { pid: client.pid, updatedAt: now() })
+      .catch(e => console.log('  Firestore: device map fail — ' + e.message));
+  }
+  persistProfile(client.pid);
   claimPid(client, client.pid, client.name);
   if (profiles.has(client.pid)) sendProfile(client);
 }
