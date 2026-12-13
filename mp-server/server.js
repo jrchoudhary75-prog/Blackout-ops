@@ -17,6 +17,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
+const { verifyIdToken } = require('./auth');
+const { fromEnv: firestoreFromEnv } = require('./firestore');
 
 const num = (v, d) => (v != null && v !== '' && !Number.isNaN(Number(v))) ? Number(v) : d;
 const PORT        = num(process.env.PORT, 8080);
@@ -32,12 +34,272 @@ const TDM_SCORE   = 25;
 const DUEL_SCORE  = 10;      // short target so a 1v1 test match ends quickly
 const RESPAWN_MS  = 3000;
 const SNAP_MS     = Math.max(16, num(process.env.MP_SNAP_MS, 20));   // default 20ms = 50Hz snapshots (ping < 50ms target)
-const REJOIN_MS   = 20000;
+const REJOIN_MS   = num(process.env.MP_REJOIN_MS, 20000);
 const HIT_SLACK   = 180;     // hit marker must land near the victim's last position
 const HIT_REACH   = 9000;    // snipers cover a full battle-royale map
 const DMG_CAP     = 400;     // above the strongest upgraded gun
 const TDM_MAPS    = ['arena', 'crossfire', 'bunker', 'neon'];
 const BR_MAPS     = ['wasteland', 'megacity'];
+
+/* ============================================================
+   RANKED PROGRESSION  (server-authoritative)
+   ------------------------------------------------------------
+   XP, coins aur RP sirf server yahan calculate karta hai. Client
+   sirf dikhata hai, isliye console se rank edit nahi ho sakti.
+   Data ek JSON file me save hota hai (MP_DATA_FILE se path badal
+   sakte ho). Railway/Render par persistent volume lagana hoga,
+   warna redeploy par file reset ho jayegi.
+   ============================================================ */
+const DATA_FILE   = process.env.MP_DATA_FILE || path.join(__dirname, 'data', 'profiles.json');
+const RP_START    = num(process.env.MP_RP_START, 100);   // Bronze floor ke thoda upar
+const RANK_BAND   = num(process.env.MP_RANK_BAND, 350);        // ranked pairing me max RP gap
+const RANK_WIDEN_MS = num(process.env.MP_RANK_WIDEN_MS, 12000); // itni der baad band thoda khulta hai
+const XP_PER_LEVEL = num(process.env.MP_XP_LEVEL, 400);
+// Google login + Firestore. Service account na ho to sab kuch local JSON
+// par chalta rahega (guest mode) — game kabhi login ki wajah se band nahi hota.
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
+const ALLOW_GUEST     = process.env.MP_ALLOW_GUEST !== '0';
+const FS = firestoreFromEnv();
+const STORE_MODE = (FS.ready && process.env.MP_STORE !== 'json') ? 'firestore' : 'json';
+const AUTH_ON = !!(GOOGLE_CLIENT_ID && STORE_MODE === 'firestore');
+
+const RANKS = [
+  { name: 'BRONZE',   rp: 0,    color: '#b0794a' },
+  { name: 'SILVER',   rp: 400,  color: '#b9c3cf' },
+  { name: 'GOLD',     rp: 900,  color: '#e0b64a' },
+  { name: 'PLATINUM', rp: 1500, color: '#6fd0c8' },
+  { name: 'DIAMOND',  rp: 2200, color: '#6fa6f0' },
+  { name: 'MASTER',   rp: 3000, color: '#c07ae0' },
+  { name: 'LEGEND',   rp: 4000, color: '#e06a5a' },
+];
+
+// Weapon store catalog: tools/gen-store.py HTML ke WEAPONS se banata hai.
+// Server hi price verify karta hai — client se aayi price par bharosa nahi.
+let STORE_ITEMS = new Map();
+(function loadStore() {
+  try {
+    const raw = fs.readFileSync(path.join(__dirname, 'store.json'), 'utf8');
+    const doc = JSON.parse(raw);
+    (doc.items || []).forEach(it => { if (it && it.id) STORE_ITEMS.set(String(it.id), it); });
+    console.log('  Store  : ' + STORE_ITEMS.size + ' weapons in catalog');
+  } catch (e) {
+    console.log('  Store  : catalog missing (' + e.message + ') — purchases off');
+  }
+})();
+const profiles = new Map();     // pid -> { pid, name, xp, coins, rp, wins, losses, kills, matches, ... }
+let profileSaveTimer = null;
+let profileSavePending = false;
+
+function rankOf(rp) {
+  const r = Math.max(0, Math.round(rp || 0));
+  let i = 0;
+  for (let k = 0; k < RANKS.length; k++) if (r >= RANKS[k].rp) i = k;
+  const tier = RANKS[i], next = RANKS[i + 1] || null;
+  const span = next ? (next.rp - tier.rp) : 1;
+  const progress = next ? Math.max(0, Math.min(1, (r - tier.rp) / span)) : 1;
+  return {
+    name: tier.name, color: tier.color, rp: r,
+    next: next ? next.name : null, nextRp: next ? next.rp : null,
+    progress: Math.round(progress * 1000) / 1000,
+  };
+}
+function levelOf(xp) {
+  const x = Math.max(0, xp || 0);
+  const lvl = 1 + Math.floor(x / XP_PER_LEVEL);
+  return { level: lvl, into: x % XP_PER_LEVEL, need: XP_PER_LEVEL,
+           progress: Math.round(((x % XP_PER_LEVEL) / XP_PER_LEVEL) * 1000) / 1000 };
+}
+function profileOf(pid, name) {
+  let p = profiles.get(pid);
+  if (!p) {
+    p = { pid, name: name || 'Player', xp: 0, coins: 0, gems: 0, rp: RP_START,
+          wins: 0, losses: 0, kills: 0, matches: 0, rankedWins: 0, rankedLosses: 0,
+          dailyStreak: 0, dailyLast: '', weapons: ['pistol'],
+          createdAt: now(), updatedAt: now() };
+    profiles.set(pid, p);
+  }
+  if (name) p.name = name;
+  return p;
+}
+function ownedWeapons(p) {
+  const list = Array.isArray(p.weapons) ? p.weapons : [];
+  return list.includes('pistol') ? list : ['pistol', ...list];
+}
+// Server-side kharidari: price catalog se, paisa profile se, ownership profile me.
+function purchaseWeapon(client, m) {
+  const deny = (msg, code) => send(client.ws, {
+    t: 'purchase', ok: false, code: code || 'error', msg,
+    credits: client.pid ? (profiles.get(client.pid) || {}).coins || 0 : 0,
+    gems: client.pid ? (profiles.get(client.pid) || {}).gems || 0 : 0,
+  });
+  if (!client || !client.pid) return deny('Pehle login/hello karo.', 'noauth');
+  const id = String((m && m.weaponId) || '');
+  const item = STORE_ITEMS.get(id);
+  if (!item) return deny('Ye weapon store me nahi hai.', 'unknown');
+  const p = profileOf(client.pid, client.name || 'Player');
+  if (ownedWeapons(p).includes(id)) return deny('Ye weapon already tumhare paas hai.', 'owned');
+  const cur = (m && m.currency === 'gems') ? 'gems' : 'credits';
+  const cost = cur === 'gems' ? item.gems : item.price;
+  const have = cur === 'gems' ? (p.gems || 0) : (p.coins || 0);
+  if (have < cost) return deny(cur === 'gems'
+    ? 'Gems kam hain — ' + cost + ' chahiye, tumhare paas ' + have + ' hain.'
+    : 'Credits kam hain — ' + cost + ' chahiye, tumhare paas ' + have + ' hain.', 'funds');
+  if (cur === 'gems') p.gems = have - cost; else p.coins = have - cost;
+  p.weapons = ownedWeapons(p).concat([id]);
+  p.updatedAt = now();
+  persistProfile(p.pid);
+  console.log('  Store : ' + p.pid + ' bought ' + id + ' for ' + cost + ' ' + cur);
+  send(client.ws, {
+    t: 'purchase', ok: true, weaponId: id, name: item.name, currency: cur, cost,
+    credits: p.coins, gems: p.gems, weapons: ownedWeapons(p), profile: publicProfile(p),
+  });
+}
+function dailyState(p) {
+  const today = dayKey(clockMs()), last = p.dailyLast || '';
+  const streak = Math.max(0, p.dailyStreak || 0);
+  const canClaim = last !== today;
+  const next = canClaim ? (last && clockMs() - Date.parse(last + 'T00:00:00Z') < 2 * DAILY_MS
+    ? Math.min(7, streak + 1) : 1) : Math.min(7, streak || 1);
+  return { streak, last, canClaim, nextDay: next, reward: DAILY_REWARDS[next - 1],
+           rewards: DAILY_REWARDS };
+}
+function claimDaily(client) {
+  if (!client || !client.pid) { send(client.ws, { t: 'daily', ok: false, msg: 'Pehle login/hello karo.' }); return; }
+  const p = profileOf(client.pid, client.name || 'Player');
+  const st = dailyState(p);
+  if (!st.canClaim) {
+    send(client.ws, { t: 'daily', ok: false, msg: 'Aaj ka reward already claim ho chuka — kal phir aana.',
+                      credits: p.coins, gems: p.gems, daily: st });
+    return;
+  }
+  const day = st.nextDay, reward = DAILY_REWARDS[day - 1];
+  p.coins = (p.coins || 0) + reward.credits;
+  // Gems jaan-boojh kar add nahi karte: free gems = economy break.
+  if (reward.gems) console.log('  Daily: WARN reward me gems hai — ignore kiya');
+  p.dailyStreak = day;
+  p.dailyLast = dayKey(clockMs());
+  p.updatedAt = now();
+  persistProfile(p.pid);
+  console.log('  Daily: ' + p.pid + ' day ' + day + ' +' + reward.credits + ' credits');
+  send(client.ws, { t: 'daily', ok: true, day, reward, credits: p.coins, gems: p.gems,
+                    daily: dailyState(p), profile: publicProfile(p) });
+}
+
+function publicProfile(p) {
+  const rk = rankOf(p.rp), lv = levelOf(p.xp);
+  return {
+    pid: p.pid, name: p.name, xp: p.xp, coins: p.coins, gems: p.gems || 0, rp: p.rp,
+    rank: rk, level: lv,
+    wins: p.wins || 0, losses: p.losses || 0, kills: p.kills || 0, matches: p.matches || 0,
+    rankedWins: p.rankedWins || 0, rankedLosses: p.rankedLosses || 0,
+    daily: dailyState(p),
+    weapons: ownedWeapons(p),
+  };
+}
+function loadProfiles() {
+  try {
+    const raw = fs.readFileSync(DATA_FILE, 'utf8');
+    const obj = JSON.parse(raw);
+    const arr = Array.isArray(obj) ? obj : Object.values(obj || {});
+    for (const p of arr) if (p && p.pid) profiles.set(String(p.pid), p);
+    console.log('  Profiles: ' + profiles.size + ' loaded from ' + DATA_FILE);
+  } catch (e) {
+    if (e && e.code !== 'ENOENT') console.log('  Profiles: load skip (' + e.message + ')');
+  }
+}
+function saveProfilesNow() {
+  if (profileSaveTimer) { clearTimeout(profileSaveTimer); profileSaveTimer = null; }
+  profileSavePending = false;
+  try {
+    fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+    const out = {};
+    for (const [pid, p] of profiles) out[pid] = p;
+    const tmp = DATA_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(out), 'utf8');
+    fs.renameSync(tmp, DATA_FILE);      // atomic replace — aadhi likhi file kabhi nahi
+  } catch (e) { console.log('  Profiles: save fail — ' + e.message); }
+}
+function scheduleSave() {
+  profileSavePending = true;
+  if (profileSaveTimer) return;
+  profileSaveTimer = setTimeout(() => { profileSaveTimer = null; if (profileSavePending) saveProfilesNow(); }, 800);
+  if (profileSaveTimer.unref) profileSaveTimer.unref();
+}
+function sendProfile(client) {
+  if (!client.pid) return;
+  const p = profileOf(client.pid, client.name);
+  const out = publicProfile(p);
+  out.linked = !!p.googleSub;
+  send(client.ws, { t: 'profile', profile: out });
+}
+
+/* ---------- Persistence: Firestore (ya local JSON fallback) ---------- */
+const googlePid = new Map();     // googleSub -> pid  (cache)
+function genPid() {
+  let pid;
+  do { pid = String(1000000000 + Math.floor(Math.random() * 9000000000)); }
+  while (profiles.has(pid) || directory.has(pid));
+  return pid;
+}
+function profileDoc(p) {
+  return {
+    pid: p.pid, name: p.name || 'Player', googleSub: p.googleSub || '',
+    xp: p.xp || 0, coins: p.coins || 0, gems: p.gems || 0, rp: p.rp || 0,
+    dailyStreak: p.dailyStreak || 0, dailyLast: p.dailyLast || '',
+    weapons: ownedWeapons(p),
+    wins: p.wins || 0, losses: p.losses || 0, kills: p.kills || 0, matches: p.matches || 0,
+    rankedWins: p.rankedWins || 0, rankedLosses: p.rankedLosses || 0,
+    friends: [...(friendsOf.get(p.pid) || [])],
+    createdAt: p.createdAt || now(), updatedAt: now(),
+  };
+}
+// Fire-and-forget: game loop kabhi Firestore ka intezaar nahi karta.
+function persistProfile(pid) {
+  if (!pid) return;
+  if (STORE_MODE === 'json') { scheduleSave(); return; }
+  const p = profiles.get(pid);
+  if (!p) return;
+  FS.setDoc('players', pid, profileDoc(p))
+    .catch(e => console.log('  Firestore: save ' + pid + ' fail — ' + e.message));
+}
+function loadProfile(pid) {
+  if (STORE_MODE !== 'firestore' || !pid) return Promise.resolve(null);
+  return FS.getDoc('players', pid).then(doc => {
+    if (!doc) return null;
+    const p = profileOf(pid, doc.name);
+    p.xp = doc.xp || 0; p.coins = doc.coins || 0; p.rp = doc.rp || 0;
+    p.gems = doc.gems || 0; p.dailyStreak = doc.dailyStreak || 0; p.dailyLast = doc.dailyLast || '';
+    if (Array.isArray(doc.weapons)) p.weapons = doc.weapons.filter(x => typeof x === 'string' && x);
+    p.wins = doc.wins || 0; p.losses = doc.losses || 0; p.kills = doc.kills || 0;
+    p.matches = doc.matches || 0;
+    p.rankedWins = doc.rankedWins || 0; p.rankedLosses = doc.rankedLosses || 0;
+    if (doc.googleSub) p.googleSub = doc.googleSub;
+    if (Array.isArray(doc.friends)) {
+      friendsOf.set(pid, new Set(doc.friends.filter(x => typeof x === 'string' && x)));
+    }
+    return p;
+  }).catch(e => { console.log('  Firestore: load ' + pid + ' fail — ' + e.message); return null; });
+}
+async function pidForGoogle(sub, name) {
+  if (googlePid.has(sub)) return googlePid.get(sub);
+  if (STORE_MODE === 'firestore') {
+    try {
+      const d = await FS.getDoc('google', sub);
+      if (d && d.pid) { googlePid.set(sub, String(d.pid)); return String(d.pid); }
+    } catch (e) { console.log('  Firestore: google map fail — ' + e.message); }
+  } else {
+    for (const [pid, p] of profiles) if (p.googleSub === sub) { googlePid.set(sub, pid); return pid; }
+  }
+  const pid = genPid();
+  googlePid.set(sub, pid);
+  const p = profileOf(pid, name);
+  p.googleSub = sub;
+  if (STORE_MODE === 'firestore') {
+    try { await FS.setDoc('google', sub, { pid }); } catch (e) { console.log('  Firestore: link fail — ' + e.message); }
+  }
+  persistProfile(pid);
+  return pid;
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -48,6 +310,11 @@ const MIME = {
 
 const httpServer = http.createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (urlPath === '/auth-config.json') {
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ googleClientId: GOOGLE_CLIENT_ID, auth: AUTH_ON, guest: ALLOW_GUEST, store: STORE_MODE }));
+    return;
+  }
   let rel = urlPath === '/' ? '/topdown-shooter.html' : urlPath;
   if (rel.includes('\0') || rel.startsWith('/mp-server')) { res.writeHead(403); res.end('forbidden'); return; }
   const file = path.resolve(ROOT, '.' + rel);
@@ -61,8 +328,16 @@ const httpServer = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server: httpServer });
 let nextId = 1;
-const queues = { tdm: [], br: [], duel: [] };
-const queueTimer = { tdm: null, br: null, duel: null };
+// Queue key = `${mode}:${ranked ? 'r' : 'c'}`. Ranked aur casual ek dusre se
+// bilkul alag rehte hain, warna ranked match casual pool me chala jata.
+const queues = new Map();
+const queueTimer = new Map();
+const qkey = (mode, ranked) => mode + ':' + (ranked ? 'r' : 'c');
+function qlist(key) { if (!queues.has(key)) queues.set(key, []); return queues.get(key); }
+function qranked(key) { return key.endsWith(':r'); }
+function qmode(key) { return key.split(':')[0]; }
+function rpOfClient(c) { return profileOf(c.pid, c.name).rp; }
+function queueModes() { return [...queues.keys()]; }
 const rooms = new Map();
 const lobbies = new Map();     // pre-match lobby: invite -> chat + mode select -> host match start karta hai
 const directory = new Map();   // pid -> { name, online, ws, client }
@@ -79,8 +354,10 @@ function pruneRequests(pid) {
 }
 function friendState(pid) {
   const info = directory.get(pid);
+  const pf = profiles.get(pid), rk = rankOf(pf ? pf.rp : 0);
   return { pid, name: info ? info.name : null, online: !!(info && info.online),
-           inMatch: !!(info && info.client && info.client.room && !info.client.room.over) };
+           inMatch: !!(info && info.client && info.client.room && !info.client.room.over),
+           rank: rk.name, rp: rk.rp };
 }
 function sendFriends(client) {
   if (!client.pid) return;
@@ -101,6 +378,18 @@ function notifyFriends(pid, obj) {   // ek player ka presence change uske sab fr
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const now = () => Date.now();
+// Test/dev me din badalne ke liye clock shift (default 0 = asli time)
+const clockMs = () => Date.now() + Number(process.env.MP_CLOCK_OFFSET_MS || 0);
+const dayKey = ms => { const d = new Date(ms); return d.getUTCFullYear() + '-' +
+  String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); };
+// 7-din ka daily cycle: SIRF credits. Gems kabhi free nahi — wo sirf paid
+// top-up se aate hain, isliye daily/match/reward se gems add nahi hote.
+const DAILY_REWARDS = [
+  { credits: 100, gems: 0 }, { credits: 125, gems: 0 }, { credits: 150, gems: 0 },
+  { credits: 175, gems: 0 }, { credits: 200, gems: 0 }, { credits: 250, gems: 0 },
+  { credits: 400, gems: 0 },
+];
+const DAILY_MS = 24 * 60 * 60 * 1000;
 const send = (ws, obj) => { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(obj)); } catch (_) {} } };
 // Broadcast ek hi string sabko (pehle har client ke liye alag stringify hota tha).
 // Slow client par purane snapshots queue nahi hote — naya packet bufferedBytes
@@ -127,20 +416,22 @@ function targetFor(mode) { return mode === 'br' ? BR_TARGET : (mode === 'duel' ?
 function minFor(mode)    { return mode === 'br' ? BR_MIN    : 2; }
 function fillMs(mode)    { return mode === 'br' ? BR_FILL_MS : (mode === 'duel' ? 1000 : TDM_FILL_MS); }
 
-function pushQueueStatus(mode) {
-  const q = queues[mode];
+function pushQueueStatus(key) {
+  const q = qlist(key), mode = qmode(key), ranked = qranked(key);
   const names = q.map(c => c.name || 'Player');
   const need = targetFor(mode);
-  q.forEach((c, i) => send(c.ws, { t: 'queued', mode, count: q.length, need, min: minFor(mode), names, you: i }));
+  q.forEach((c, i) => send(c.ws, { t: 'queued', mode, ranked, count: q.length, need,
+                                    min: minFor(mode), names, you: i }));
 }
 
-function armTimer(mode) {
-  if (queueTimer[mode] || queues[mode].length === 0) return;
-  queueTimer[mode] = setTimeout(() => {
-    queueTimer[mode] = null;
-    if (queues[mode].length >= minFor(mode)) startMatch(mode);
-    else pushQueueStatus(mode);
-  }, fillMs(mode));
+function armTimer(key) {
+  if (queueTimer.get(key) || qlist(key).length === 0) return;
+  queueTimer.set(key, setTimeout(() => {
+    queueTimer.delete(key);
+    const q = qlist(key);
+    if (q.length >= minFor(qmode(key))) startMatch(key);
+    else pushQueueStatus(key);
+  }, fillMs(qmode(key))));
 }
 
 // ---------- Pre-match lobby (chat + mode select, host start) ----------
@@ -148,7 +439,9 @@ function lobbyMembers(lob) {
   return lob.members.map(pid => {
     const info = directory.get(pid);
     const c = info && info.client;
+    const pf = profiles.get(pid), rk = rankOf(pf ? pf.rp : 0);
     return { pid, name: (c && c.name) || (info && info.name) || 'Player',
+             rank: rk.name, rp: rk.rp,
              online: !!(info && info.online), inMatch: !!(c && c.room && !c.room.over) };
   });
 }
@@ -229,7 +522,7 @@ function onLobbyStart(client) {
   }
   lobbies.delete(lob.id);
   for (const c of present) leaveQueue(c, true);
-  startMatchWith(present, mode);
+  startMatchWith(present, mode, false);   // friend/invite lobby = casual (rank farming nahi)
 }
 function onLobbyLeave(client) {
   leaveCurrentLobby(client, false);
@@ -246,24 +539,28 @@ function onVoiceSignal(client, m) {
   send(target.c.ws, { t: 'voiceSignal', from: client.pid, kind: String(m.kind || 'offer').slice(0, 16), data: m.data });
 }
 
-function enqueue(client, mode) {
+function enqueue(client, mode, ranked) {
   if (!client.pid) { send(client.ws, { t: 'notice', msg: 'Pehle connection ready hone do.' }); return; }
   if (client.room && !client.room.over) { send(client.ws, { t: 'notice', msg: 'Pehle se ek match mein ho.' }); return; }
   leaveCurrentLobby(client, true);
   leaveQueue(client, true);
+  const key = qkey(mode, ranked);
   client.queuedMode = mode;
-  queues[mode].push(client);
-  pushQueueStatus(mode);
-  if (queues[mode].length >= targetFor(mode)) { startMatch(mode); return; }
-  armTimer(mode);
+  client.queuedRanked = !!ranked;
+  client.queuedAt = now();
+  qlist(key).push(client);
+  pushQueueStatus(key);
+  if (qlist(key).length >= targetFor(mode)) { startMatch(key); return; }
+  armTimer(key);
 }
 
 function leaveQueue(client, silent) {
-  for (const mode of ['tdm', 'br', 'duel']) {
-    const i = queues[mode].indexOf(client);
-    if (i >= 0) { queues[mode].splice(i, 1); if (!silent) pushQueueStatus(mode); }
+  for (const key of queueModes()) {
+    const q = queues.get(key), i = q ? q.indexOf(client) : -1;
+    if (i >= 0) { q.splice(i, 1); if (!silent) pushQueueStatus(key); }
   }
   client.queuedMode = null;
+  client.queuedRanked = false;
 }
 
 function rosterOf(room) {
@@ -276,6 +573,7 @@ function sendMatchStart(rc, room, rejoin) {
   if (!rc.c) return;
   const msg = {
     t: 'matchStart', room: room.id, mode: room.mode, mapId: room.mapId, seed: room.seed,
+    ranked: !!room.ranked,
     team: rc.team, spawnIndex: rc.spawnIndex, roster: rosterOf(room),
     scoreTarget: scoreFor(room.mode),
   };
@@ -287,21 +585,37 @@ function sendMatchStart(rc, room, rejoin) {
 
 function presenceChanged(client) { if (client.pid) notifyFriends(client.pid); }
 
-function startMatchWith(taken, mode) {
+// Ranked me teams RP ke hisaab se barabar baanti jati hain (greedy: har player
+// us team me jata hai jiska total abhi kam hai). Casual me simple alternate.
+function assignTeams(taken, mode, ranked) {
+  if (mode === 'br') return taken.map(() => 'f');
+  if (!ranked) return taken.map((c, i) => (i % 2 === 0 ? 'a' : 'e'));
+  const sorted = [...taken].sort((a, b) => rpOfClient(b) - rpOfClient(a));
+  const sum = { a: 0, e: 0 }, teams = new Map();
+  for (const c of sorted) {
+    const t = sum.a <= sum.e ? 'a' : 'e';
+    teams.set(c, t); sum[t] += rpOfClient(c);
+  }
+  return taken.map(c => teams.get(c));
+}
+
+function startMatchWith(taken, mode, ranked) {
   if (!taken.length) return;
   const roomId = uid();
   const maps = mode === 'br' ? BR_MAPS : TDM_MAPS;
   const mapId = maps[Math.floor(Math.random() * maps.length)];
   const room = {
     id: roomId, mode, mapId, seed: (Math.random() * 0x7fffffff) | 0,
-    clients: [], score: { a: 0, e: 0 }, scoreTarget: scoreFor(mode),
-    over: false, startedAt: now(), timer: null,
+    ranked: !!ranked, clients: [], score: { a: 0, e: 0 }, scoreTarget: scoreFor(mode),
+    over: false, startedAt: now(), timer: null, finishOrder: [],
   };
+  const teams = assignTeams(taken, mode, ranked);
   taken.forEach((c, i) => {
-    const team = mode === 'br' ? 'f' : (i % 2 === 0 ? 'a' : 'e');
-    const rc = { c, team, pid: c.pid, name: c.name || 'Player', spawnIndex: i, hp: 100, alive: true, state: null, hold: false, holdTimer: null, hits: [] };
+    const team = teams[i];
+    const rc = { c, team, pid: c.pid, name: c.name || 'Player', spawnIndex: i, hp: 100, alive: true,
+                 state: null, hold: false, holdTimer: null, hits: [], kills: 0, place: null };
     room.clients.push(rc);
-    c.room = room; c.team = team; c.queuedMode = null;
+    c.room = room; c.team = team; c.queuedMode = null; c.queuedRanked = false;
   });
   rooms.set(roomId, room);
   for (const rc of room.clients) sendMatchStart(rc, room, false);
@@ -310,13 +624,39 @@ function startMatchWith(taken, mode) {
   console.log(`[room ${roomId}] ${mode.toUpperCase()} started — ${taken.length} player(s), map ${mapId}`);
 }
 
-function startMatch(mode) {
-  const taken = queues[mode].splice(0, targetFor(mode));
-  if (queueTimer[mode]) { clearTimeout(queueTimer[mode]); queueTimer[mode] = null; }
-  if (taken.length < 1) return;
-  startMatchWith(taken, mode);
-  if (queues[mode].length >= targetFor(mode)) startMatch(mode);
-  else if (queues[mode].length > 0) armTimer(mode);
+// Ranked pairing: sabse kam RP-spread wala group chunte hain. Spread band se
+// zyada ho to thoda wait karte hain (widen window ke baad accept).
+function takeGroup(key) {
+  const mode = qmode(key), ranked = qranked(key), q = qlist(key);
+  if (q.length < 1) return [];
+  const size = Math.min(targetFor(mode), q.length);
+  if (!ranked) return q.splice(0, size);
+  const arr = [...q].sort((a, b) => rpOfClient(a) - rpOfClient(b));
+  const oldest = Math.max(...arr.map(c => now() - (c.queuedAt || now())));
+  let best = null;
+  for (let i = 0; i + size <= arr.length; i++) {
+    const spread = rpOfClient(arr[i + size - 1]) - rpOfClient(arr[i]);
+    if (!best || spread < best.spread) best = { i, spread };
+  }
+  if (!best) return [];
+  if (best.spread > RANK_BAND && oldest < RANK_WIDEN_MS) return [];
+  const chosen = arr.slice(best.i, best.i + size);
+  for (const c of chosen) { const idx = q.indexOf(c); if (idx >= 0) q.splice(idx, 1); }
+  return chosen;
+}
+
+function startMatch(key) {
+  const mode = qmode(key), ranked = qranked(key);
+  const taken = takeGroup(key);
+  if (queueTimer.get(key)) { clearTimeout(queueTimer.get(key)); queueTimer.delete(key); }
+  if (taken.length < 1) {
+    // Ranked band ke bahar hai (ya queue chhoti) — thodi der baad dobara koshish.
+    if (qlist(key).length > 0) armTimer(key);
+    return;
+  }
+  startMatchWith(taken, mode, ranked);
+  if (qlist(key).length >= targetFor(mode)) startMatch(key);
+  else if (qlist(key).length > 0) armTimer(key);
 }
 
 function broadcastSnapshot(room) {
@@ -388,6 +728,11 @@ function onHit(room, rc, m) {
     return;
   }
   victim.alive = false; victim.hp = 0;
+  rc.kills = (rc.kills || 0) + 1;
+  if (room.mode === 'br') {
+    // Placement: marte waqt kitne alive the — wahi final place (respawn nahi hota).
+    victim.place = room.clients.filter(o => o.alive && !o.hold).length + 1;
+  }
   if (teamMode(room.mode)) room.score[rc.team] = (room.score[rc.team] || 0) + 1;
   const killMsg = {
     t: 'kill', killer: rc.pid, killerTeam: rc.team, victim: victim.pid, victimTeam: victim.team,
@@ -424,20 +769,121 @@ function maybeEnd(room) {
   }
 }
 
+const expectedScore = (mine, opp) => 1 / (1 + Math.pow(10, (opp - mine) / 400));
+function xpGainFor(ranked, win, kills) {
+  const base = ranked ? 30 : 12;
+  const killXp = ranked ? 9 : 3;
+  const winXp = ranked ? 55 : 15;
+  return Math.max(4, Math.round(base + kills * killXp + (win ? winXp : 0)));
+}
+// Sab kuch server par: RP Elo-style (BR me placement-based), XP + coins.
+function settleMatch(room, winnerTeam, winnerPid) {
+  const list = room.clients, mode = room.mode, ranked = !!room.ranked;
+  const n = Math.max(2, list.length);
+  if (mode === 'br') {
+    const survivors = list.filter(rc => rc.alive && !rc.hold);
+    survivors.sort((a, b) => (b.kills || 0) - (a.kills || 0));
+    survivors.forEach((rc, i) => { rc.place = i + 1; });
+    let next = survivors.length + 1;
+    list.filter(rc => !survivors.includes(rc))
+      .sort((a, b) => (a.place || 999) - (b.place || 999))
+      .forEach(rc => { if (!rc.place) rc.place = next++; });
+  }
+  const out = {};
+  for (const rc of list) {
+    const p = profileOf(rc.pid, rc.name);
+    const prevRp = p.rp || 0;
+    const before = rankOf(prevRp), beforeLv = levelOf(p.xp || 0);
+    const win = mode === 'br' ? (rc.pid === winnerPid) : (!!winnerTeam && rc.team === winnerTeam);
+    let delta = 0;
+    if (ranked) {
+      if (mode === 'br') {
+        const place = rc.place || list.length;
+        const s = 1 - (place - 1) / Math.max(1, n - 1);
+        delta = Math.round(26 * (s - 0.5));
+        if (win) delta = Math.max(delta, 8);
+      } else {
+        const enemies = list.filter(o => o.team !== rc.team);
+        const opp = enemies.length
+          ? enemies.reduce((a, o) => a + (profileOf(o.pid, o.name).rp || 0), 0) / enemies.length
+          : prevRp;
+        const K = mode === 'duel' ? 32 : 24;
+        delta = Math.round(K * ((win ? 1 : 0) - expectedScore(prevRp, opp)));
+        if (win) delta = Math.max(delta, 4);
+        if (!win) delta = Math.min(delta, -3);
+      }
+      delta = Math.max(-40, Math.min(40, delta));
+    }
+    p.rp = Math.max(0, prevRp + delta);
+    const after = rankOf(p.rp);
+    const kills = rc.kills || 0;
+    const xpGain = xpGainFor(ranked, win, kills);
+    const coinGain = Math.round(xpGain * (ranked ? 0.7 : 0.4));
+    p.xp = (p.xp || 0) + xpGain;
+    p.coins = (p.coins || 0) + coinGain;
+    p.matches = (p.matches || 0) + 1;
+    if (win) p.wins = (p.wins || 0) + 1; else p.losses = (p.losses || 0) + 1;
+    if (ranked) { if (win) p.rankedWins = (p.rankedWins || 0) + 1; else p.rankedLosses = (p.rankedLosses || 0) + 1; }
+    p.kills = (p.kills || 0) + kills;
+    if (rc.name) p.name = rc.name;
+    p.updatedAt = now();
+    persistProfile(rc.pid);
+    const afterLv = levelOf(p.xp);
+    out[rc.pid] = {
+      pid: rc.pid, name: rc.name, team: rc.team, ranked, win, kills,
+      place: rc.place || null,
+      rpBefore: before.rp, rpAfter: after.rp, rpDelta: after.rp - before.rp,
+      rankBefore: before, rankAfter: after,
+      xpGain, coins: coinGain, levelBefore: beforeLv.level, levelAfter: afterLv.level,
+      level: afterLv, profile: publicProfile(p),
+    };
+  }
+  scheduleSave();
+  return out;
+}
+
 function endMatch(room, winnerTeam, winnerPid) {
   if (room.over) return;
   room.over = true;
   clearInterval(room.timer);
+  const results = settleMatch(room, winnerTeam, winnerPid);
+  const standings = room.clients.map(rc => ({
+    pid: rc.pid, name: rc.name, team: rc.team, kills: rc.kills || 0,
+    place: rc.place || null, win: results[rc.pid] ? results[rc.pid].win : false }));
+  standings.sort((a, b) => ((a.place || 99) - (b.place || 99)) || (b.kills - a.kills));
   for (const rc of room.clients) {
     if (rc.holdTimer) clearTimeout(rc.holdTimer);
-    if (rc.c) { send(rc.c.ws, { t: 'matchEnd', winnerTeam: winnerTeam || null, winnerPid: winnerPid || null, score: room.score }); rc.c.room = null; presenceChanged(rc.c); }
+    if (!rc.c) continue;
+    send(rc.c.ws, {
+      t: 'matchEnd', winnerTeam: winnerTeam || null, winnerPid: winnerPid || null,
+      score: room.score, ranked: !!room.ranked, result: results[rc.pid] || null, standings,
+    });
+    rc.c.room = null;
+    presenceChanged(rc.c);
   }
   rooms.delete(room.id);
-  console.log(`[room ${room.id}] ended — winner ${winnerPid || winnerTeam || 'nobody'}`);
+  console.log(`[room ${room.id}] ${room.ranked ? 'RANKED' : 'CASUAL'} ${room.mode} ended — winner ${winnerPid || winnerTeam || 'nobody'}`);
+}
+
+// Match chhodne wala (rejoin window ke baad bhi wapas nahi aaya) = forfeit.
+// Warna ranked me log haar se bachne ke liye app band kar dete.
+function applyForfeit(room, rc) {
+  if (!rc || rc.__forfeit) return;
+  rc.__forfeit = true;
+  const p = profileOf(rc.pid, rc.name);
+  const prevRp = p.rp || 0;
+  if (room.ranked) p.rp = Math.max(0, prevRp - 8);
+  p.matches = (p.matches || 0) + 1;
+  p.losses = (p.losses || 0) + 1;
+  if (room.ranked) p.rankedLosses = (p.rankedLosses || 0) + 1;
+  p.updatedAt = now();
+  if (STORE_MODE === 'json') scheduleSave(); else persistProfile(rc.pid);
+  if (room.ranked) console.log(`[room ${room.id}] forfeit ${rc.pid} — RP ${prevRp} -> ${p.rp}`);
 }
 
 function removeHeld(room, rc) {
   if (room.over) return;
+  applyForfeit(room, rc);
   room.clients = room.clients.filter(o => o !== rc);
   if (rc.c) rc.c.room = null;
   if (room.clients.length === 0) {
@@ -553,6 +999,7 @@ function onAcceptFriend(client, m) {
   if (!rm.has(from)) { send(client.ws, { t: 'notice', msg: 'Ye request ab valid nahi hai.' }); return; }
   rm.delete(from);
   friendsSet(client.pid).add(from); friendsSet(from).add(client.pid);
+  persistProfile(client.pid); persistProfile(from);   // friend list Firestore me
   // Reverse pending request bhi saaf karo (agar dono ne ek dusre ko bheja tha)
   const rev = friendReqs.get(from); if (rev) rev.delete(client.pid);
   sendFriends(client);
@@ -574,6 +1021,7 @@ function onRemoveFriend(client, m) {
   const pid = String(m.pid || '');
   friendsSet(client.pid).delete(pid);
   const other = friendsOf.get(pid); if (other) other.delete(client.pid);
+  persistProfile(client.pid); persistProfile(pid);
   sendFriends(client);
   notifyFriends(pid, null);
   const fi = directory.get(pid);
@@ -591,6 +1039,35 @@ function onSearch(client, m) {
   send(client.ws, { t: 'searchResult', hits });
 }
 
+async function onHello(client, m) {
+  const token = typeof m.token === 'string' ? m.token : '';
+  if (AUTH_ON && token) {
+    const v = await verifyIdToken(token, { clientId: GOOGLE_CLIENT_ID });
+    if (!v.ok) {
+      send(client.ws, { t: 'authRequired', error: v.error });
+      console.log('  Auth: reject (' + v.error + ')');
+      return;
+    }
+    const pid = await pidForGoogle(v.sub, v.name);
+    client.pid = pid;
+    client.googleSub = v.sub;
+    await loadProfile(pid);
+    const p = profileOf(pid, v.name);
+    p.googleSub = v.sub;
+    if (!p.name || p.name === 'Player') p.name = v.name;
+    client.name = p.name || v.name;
+    claimPid(client, pid, client.name);
+    persistProfile(pid);
+    return;
+  }
+  if (AUTH_ON && !ALLOW_GUEST) { send(client.ws, { t: 'authRequired', error: 'login required' }); return; }
+  client.pid = String(m.pid || ('guest-' + client.id)).slice(0, 40);
+  client.name = String(m.name || 'Player').slice(0, 18) || 'Player';
+  await loadProfile(client.pid);
+  claimPid(client, client.pid, client.name);
+  if (profiles.has(client.pid)) sendProfile(client);
+}
+
 function claimPid(client, pid, name) {
   const prev = directory.get(pid);
   if (prev && prev.client && prev.client !== client) {
@@ -604,7 +1081,7 @@ function claimPid(client, pid, name) {
         old.room = null;
         try { old.ws.close(); } catch (_) {}
         directory.set(pid, { name, online: true, ws: client.ws, client });
-        send(client.ws, { t: 'welcome', pid, id: client.id });
+        send(client.ws, { t: 'welcome', pid, id: client.id, name });
         sendMatchStart(rc, client.room, true);
         return;
       }
@@ -614,7 +1091,8 @@ function claimPid(client, pid, name) {
     try { old.ws.close(); } catch (_) {}
   }
   directory.set(pid, { name, online: true, ws: client.ws, client });
-  send(client.ws, { t: 'welcome', pid, id: client.id });
+  send(client.ws, { t: 'welcome', pid, id: client.id, name });
+  sendProfile(client);   // rank / XP / coins (server-authoritative)
   // Login par: pending friend requests + friends list bhejo (offline requests yahi deliver hongi)
   sendFriends(client);
   notifyFriends(client.pid);
@@ -632,13 +1110,8 @@ wss.on('connection', ws => {
     let m; try { m = JSON.parse(raw); } catch (_) { return; }
     if (!m || typeof m.t !== 'string') return;
     switch (m.t) {
-      case 'hello': {
-        client.pid = String(m.pid || ('guest-' + client.id)).slice(0, 40);
-        client.name = String(m.name || 'Player').slice(0, 18) || 'Player';
-        claimPid(client, client.pid, client.name);
-        break;
-      }
-      case 'queue': enqueue(client, parseMode(m.mode)); break;
+      case 'hello': onHello(client, m).catch(e => console.log('hello fail: ' + e.message)); break;
+      case 'queue': enqueue(client, parseMode(m.mode), !!m.ranked); break;
       case 'cancel': leaveQueue(client, false); send(ws, { t: 'cancelled' }); break;
       case 'state': { const room = roomOf(client); const rc = room && room.clients.find(r => r.c === client); if (rc && !rc.hold) onState(rc, m); break; }
       case 'shot':  { const room = roomOf(client); const rc = room && room.clients.find(r => r.c === client); if (rc && !rc.hold && rc.alive) onShot(room, rc, m); break; }
@@ -658,6 +1131,10 @@ wss.on('connection', ws => {
       case 'declineFriend': onDeclineFriend(client, m); break;
       case 'removeFriend': onRemoveFriend(client, m); break;
       case 'getFriends': sendFriends(client); break;
+      case 'claimDaily': claimDaily(client); break;
+      case 'purchase': purchaseWeapon(client, m); break;
+      case 'store': send(client.ws, { t: 'store', items: [...STORE_ITEMS.values()],
+        weapons: client.pid ? ownedWeapons(profileOf(client.pid, client.name)) : ['pistol'] }); break;
       case 'ping': send(ws, { t: 'pong', ts: m.ts }); break;
       default: break;
     }
@@ -683,6 +1160,7 @@ const keepaliveTimer = setInterval(() => {
 }, 30000);
 keepaliveTimer.unref();
 
+loadProfiles();
 httpServer.listen(PORT, () => {
   const html = path.join(ROOT, 'topdown-shooter.html');
   console.log('BLACKOUT multiplayer server running');
@@ -691,4 +1169,9 @@ httpServer.listen(PORT, () => {
   console.log('  TDM    : ' + TDM_TARGET + ' players, min ' + TDM_MIN + ', first to ' + TDM_SCORE);
   console.log('  1v1    : 2 players, starts immediately, first to ' + DUEL_SCORE);
   console.log('  BR     : ' + BR_TARGET + ' players, min ' + BR_MIN);
+  console.log('  Store  : ' + STORE_MODE + (STORE_MODE === 'firestore' ? ' (' + FS.projectId + ')' : ' — local JSON'));
+  console.log('  Google : ' + (AUTH_ON ? 'login ON' : 'login OFF (guest UID)'));
+  console.log('  Data   : ' + DATA_FILE);
 });
+process.on('SIGTERM', () => { saveProfilesNow(); process.exit(0); });
+process.on('SIGINT',  () => { saveProfilesNow(); process.exit(0); });

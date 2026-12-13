@@ -6,6 +6,8 @@ WORKDIR /app
 COPY mp-server/package.json mp-server/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY mp-server/server.js ./server.js
+COPY mp-server/auth.js ./auth.js
+COPY mp-server/firestore.js ./firestore.js
 COPY topdown-shooter.html /topdown-shooter.html
 ENV NODE_ENV=production
 EXPOSE 8080

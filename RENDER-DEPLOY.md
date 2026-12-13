@@ -42,3 +42,14 @@ Match me top-left **PING badge** dekho:
 - **Logs** tab me dekho — ye line aani chahiye: `BLACKOUT multiplayer server running`
 - Healthcheck path `/` hai, game HTML root par hi serve hota hai.
 - Render **PORT** env khud deta hai — code use kar leta hai, kuch set nahi karna.
+
+## Ranked profile data (XP / coins / RP) — zaroori
+Rank aur progression server par `MP_DATA_FILE` me save hoti hai (default `mp-server/data/profiles.json`).
+
+- **Persistent disk ke bina** har redeploy/restart par rank reset ho jayegi (free plan par disk nahi hoti).
+- Render par: service → **Disks** → Add Disk, mount path `/data`, size 1 GB.
+- Phir Environment me add karo: `MP_DATA_FILE=/data/profiles.json`
+- Railway par: Volume add karo (mount `/data`) aur wahi env var set karo.
+- Pehli baar `profiles.json` apne aap ban jayegi; backup ke liye us file ko copy kar lena.
+
+Tuning (optional env): `MP_RP_START`, `MP_RANK_BAND`, `MP_RANK_WIDEN_MS`, `MP_XP_LEVEL`, `MP_REJOIN_MS`.

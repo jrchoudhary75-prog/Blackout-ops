@@ -1,0 +1,11 @@
+rules_version = '2';
+// BLACKOUT: client kabhi Firestore ko direct nahi chhuta.
+// Saara read/write server (service account) karta hai — isliye client ke liye
+// sab band. Isse rank/XP/coins browser se edit nahi ho sakte.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

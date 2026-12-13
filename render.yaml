@@ -12,3 +12,10 @@ services:
         value: production
       - key: MP_SNAP_MS
         value: "20"
+      # Google login + Firestore (dashboard me values daalo — secret yahan nahi)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+      - key: MP_STORE
+        value: firestore

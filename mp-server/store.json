@@ -1,0 +1,253 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "deagle",
+      "name": "DESERT EAGLE",
+      "cat": "PISTOLS",
+      "tier": "TIER II · HAND CANNON",
+      "price": 1200,
+      "gems": 30
+    },
+    {
+      "id": "glock18",
+      "name": "GLOCK-18 AUTO",
+      "cat": "PISTOLS",
+      "tier": "TIER II · MACHINE PISTOL",
+      "price": 1250,
+      "gems": 30
+    },
+    {
+      "id": "smg",
+      "name": "VECTOR SMG",
+      "cat": "SUBMACHINE GUNS",
+      "tier": "TIER II · SUBMACHINE",
+      "price": 900,
+      "gems": 25
+    },
+    {
+      "id": "uzi",
+      "name": "UZI MICRO",
+      "cat": "SUBMACHINE GUNS",
+      "tier": "TIER II · MACHINE PISTOL",
+      "price": 1400,
+      "gems": 35
+    },
+    {
+      "id": "tec9",
+      "name": "TEC-9",
+      "cat": "SUBMACHINE GUNS",
+      "tier": "TIER II · MACHINE PISTOL",
+      "price": 1300,
+      "gems": 35
+    },
+    {
+      "id": "mac10",
+      "name": "MAC-10",
+      "cat": "SUBMACHINE GUNS",
+      "tier": "TIER III · SUBMACHINE",
+      "price": 1500,
+      "gems": 40
+    },
+    {
+      "id": "mp5",
+      "name": "MP5 SMG",
+      "cat": "SUBMACHINE GUNS",
+      "tier": "TIER III · SUBMACHINE",
+      "price": 2000,
+      "gems": 50
+    },
+    {
+      "id": "mp7",
+      "name": "MP7",
+      "cat": "SUBMACHINE GUNS",
+      "tier": "TIER III · PDW",
+      "price": 2200,
+      "gems": 55
+    },
+    {
+      "id": "p90",
+      "name": "FN P90",
+      "cat": "SUBMACHINE GUNS",
+      "tier": "TIER III · PDW",
+      "price": 2300,
+      "gems": 60
+    },
+    {
+      "id": "db",
+      "name": "DOUBLE BARREL",
+      "cat": "SHOTGUNS",
+      "tier": "TIER II · BREACHING",
+      "price": 1600,
+      "gems": 40
+    },
+    {
+      "id": "rem870",
+      "name": "REMINGTON 870",
+      "cat": "SHOTGUNS",
+      "tier": "TIER III · PUMP",
+      "price": 2000,
+      "gems": 50
+    },
+    {
+      "id": "shotgun",
+      "name": "SPAS-12 SHOTGUN",
+      "cat": "SHOTGUNS",
+      "tier": "TIER III · CQB",
+      "price": 2400,
+      "gems": 60
+    },
+    {
+      "id": "saiga",
+      "name": "SAIGA-12 AUTO",
+      "cat": "SHOTGUNS",
+      "tier": "TIER IV · AUTO SHOTGUN",
+      "price": 3000,
+      "gems": 75
+    },
+    {
+      "id": "aa12",
+      "name": "AA-12 AUTO",
+      "cat": "SHOTGUNS",
+      "tier": "TIER IV · AUTO SHOTGUN",
+      "price": 4200,
+      "gems": 105
+    },
+    {
+      "id": "rifle",
+      "name": "AK-47 RIFLE",
+      "cat": "ASSAULT RIFLES",
+      "tier": "TIER III · ASSAULT",
+      "price": 1800,
+      "gems": 45
+    },
+    {
+      "id": "ak12",
+      "name": "AK-12",
+      "cat": "ASSAULT RIFLES",
+      "tier": "TIER III · ASSAULT",
+      "price": 2600,
+      "gems": 65
+    },
+    {
+      "id": "m4",
+      "name": "M4 CARBINE",
+      "cat": "ASSAULT RIFLES",
+      "tier": "TIER III · ASSAULT",
+      "price": 2600,
+      "gems": 65
+    },
+    {
+      "id": "famas",
+      "name": "FAMAS",
+      "cat": "ASSAULT RIFLES",
+      "tier": "TIER III · BULLPUP",
+      "price": 2700,
+      "gems": 70
+    },
+    {
+      "id": "aug",
+      "name": "STEYR AUG",
+      "cat": "ASSAULT RIFLES",
+      "tier": "TIER III · BULLPUP",
+      "price": 2900,
+      "gems": 75
+    },
+    {
+      "id": "g36",
+      "name": "G36C CARBINE",
+      "cat": "ASSAULT RIFLES",
+      "tier": "TIER IV · CARBINE",
+      "price": 3400,
+      "gems": 85
+    },
+    {
+      "id": "m14",
+      "name": "M14 EBR",
+      "cat": "MARKSMAN RIFLES",
+      "tier": "TIER IV · MARKSMAN",
+      "price": 4300,
+      "gems": 110
+    },
+    {
+      "id": "scarh",
+      "name": "SCAR-H",
+      "cat": "MARKSMAN RIFLES",
+      "tier": "TIER IV · BATTLE RIFLE",
+      "price": 4400,
+      "gems": 110
+    },
+    {
+      "id": "dmr",
+      "name": "SCAR DMR",
+      "cat": "MARKSMAN RIFLES",
+      "tier": "TIER IV · MARKSMAN",
+      "price": 4600,
+      "gems": 115
+    },
+    {
+      "id": "svd",
+      "name": "SVD DRAGUNOV",
+      "cat": "MARKSMAN RIFLES",
+      "tier": "TIER IV · MARKSMAN",
+      "price": 4700,
+      "gems": 120
+    },
+    {
+      "id": "lmg",
+      "name": "M249 LMG",
+      "cat": "MACHINE GUNS",
+      "tier": "TIER IV · SUPPORT",
+      "price": 3600,
+      "gems": 90
+    },
+    {
+      "id": "pkm",
+      "name": "PKM",
+      "cat": "MACHINE GUNS",
+      "tier": "TIER V · SUPPORT",
+      "price": 5800,
+      "gems": 145
+    },
+    {
+      "id": "m60",
+      "name": "M60 MACHINE GUN",
+      "cat": "MACHINE GUNS",
+      "tier": "TIER V · SUPPORT",
+      "price": 6200,
+      "gems": 155
+    },
+    {
+      "id": "negev",
+      "name": "NEGEV NG7",
+      "cat": "MACHINE GUNS",
+      "tier": "TIER V · SUPPORT",
+      "price": 6400,
+      "gems": 160
+    },
+    {
+      "id": "minigun",
+      "name": "M134 MINIGUN",
+      "cat": "MACHINE GUNS",
+      "tier": "TIER V · HEAVY",
+      "price": 6800,
+      "gems": 170
+    },
+    {
+      "id": "sniper",
+      "name": "AWM SNIPER",
+      "cat": "SNIPERS",
+      "tier": "TIER V · PRECISION",
+      "price": 5200,
+      "gems": 130
+    },
+    {
+      "id": "barrett",
+      "name": "BARRETT M82",
+      "cat": "SNIPERS",
+      "tier": "TIER V · ANTI-MATERIEL",
+      "price": 7000,
+      "gems": 175
+    }
+  ]
+}
